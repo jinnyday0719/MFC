@@ -166,7 +166,7 @@ from pathlib import Path
 path = Path(sys.argv[1])
 info = plistlib.loads(path.read_bytes())
 info.update({
-    "SUFeedURL": "https://jinnyday0719.github.io/menubar-fancontrol/appcast.xml",
+    "SUFeedURL": "https://jinnyday0719.github.io/MFC/appcast.xml",
     "SUPublicEDKey": "tJOXiC9Nenq3U7vK2pqcSW8qv1jc6rdxwDAra3IVQb8=",
     "SUEnableAutomaticChecks": True,
     "SUScheduledCheckInterval": 86400,

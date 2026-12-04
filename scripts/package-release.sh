@@ -348,7 +348,7 @@ mkdir "$FEED_STAGE"
 ln "$STAGED_DMG" "$FEED_STAGE/${DMG##*/}"
 cp "$ROOT/docs/appcast.xml" "$FEED_STAGE/appcast.xml"
 "$SPARKLE_TOOLS/generate_appcast" --account "$BUNDLE_ID" --maximum-deltas 0 \
-    --download-url-prefix "https://github.com/jinnyday0719/menubar-fancontrol/releases/download/v$APP_VERSION/" \
+    --download-url-prefix "https://github.com/jinnyday0719/MFC/releases/download/v$APP_VERSION/" \
     -o "$FEED_STAGE/appcast.xml" "$FEED_STAGE"
 mv -f "$FEED_STAGE/appcast.xml" "$DIST/appcast.xml"
 mv -f "$STAGED_DMG" "$DMG"

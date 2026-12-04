@@ -2,7 +2,7 @@
 <rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
     <channel>
         <title>MFC Updates</title>
-        <link>https://github.com/jinnyday0719/menubar-fancontrol</link>
+        <link>https://github.com/jinnyday0719/MFC</link>
         <description>MFC release updates</description>
         <item>
             <title>1.0.1</title>
@@ -10,7 +10,7 @@
             <sparkle:version>4</sparkle:version>
             <sparkle:shortVersionString>1.0.1</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>27.0</sparkle:minimumSystemVersion>
-            <enclosure url="https://github.com/jinnyday0719/menubar-fancontrol/releases/download/v1.0.1/MFC-1.0.1.dmg" length="3475300" type="application/octet-stream" sparkle:edSignature="QdFYPG4bClHf+eeZYSS+bstPz61qXZmmEYlnS30loFwOD5BQ/M5yrLl5PAXpBnczdhiAYKak+crv1cYeYSyFBA=="/>
+            <enclosure url="https://github.com/jinnyday0719/MFC/releases/download/v1.0.1/MFC-1.0.1.dmg" length="3475300" type="application/octet-stream" sparkle:edSignature="QdFYPG4bClHf+eeZYSS+bstPz61qXZmmEYlnS30loFwOD5BQ/M5yrLl5PAXpBnczdhiAYKak+crv1cYeYSyFBA=="/>
         </item>
     </channel>
 </rss>

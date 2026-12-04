@@ -226,7 +226,7 @@ private extension Notification.Name {
 }
 
 private enum AppLinks {
-    static let githubRepository = URL(string: "https://github.com/jinnyday0719/menubar-fancontrol")!
+    static let githubRepository = URL(string: "https://github.com/jinnyday0719/MFC")!
 }
 
 @MainActor
