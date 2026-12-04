@@ -17,7 +17,6 @@ final class SensorCachingTests: XCTestCase {
         var cadence = SensorSamplingCadence(completeSnapshotInterval: 20)
 
         XCTAssertEqual(cadence.scope(at: 0), .complete)
-        // No success is recorded, matching a failed complete read.
         XCTAssertEqual(cadence.scope(at: 2), .complete)
 
         cadence.recordSuccessfulSnapshot(scope: .complete, at: 2)

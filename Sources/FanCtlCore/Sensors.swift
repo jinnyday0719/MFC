@@ -29,12 +29,8 @@ public struct SensorSnapshot: Sendable {
 }
 
 public enum SensorSnapshotScope: Equatable, Sendable {
-    /// Refresh every fan value. Use after a control operation, after wake, and
-    /// periodically to reconcile mode/target/Ftst changes made elsewhere.
     case complete
 
-    /// Refresh temperatures and actual RPM while reusing the last complete
-    /// control-state sample. The first fast sample automatically becomes complete.
     case fast
 }
 
@@ -82,8 +78,6 @@ public struct SensorSamplingCadence: Sendable {
 
 extension FanControlError: SMCConnectionRecoveryClassifying {
     public var smcConnectionRecoveryDisposition: SMCConnectionRecoveryDisposition {
-        // FanControlError represents decoded values or a verification result, not
-        // an IOKit transport failure. Reopening AppleSMC would only add churn.
         .retainConnection
     }
 }
@@ -169,8 +163,6 @@ public final class SensorReader: @unchecked Sendable {
         return readGPUTemperatureUnlocked()
     }
 
-    /// Forces the next `.fast` snapshot to refresh mode, target, and Ftst while
-    /// retaining static fan metadata such as FNum and min/max RPM.
     public func invalidateControlStateCache() {
         cacheLock.withLock {
             cachedControlState = nil

@@ -216,6 +216,78 @@ final class FanControllerRetryTests: XCTestCase {
         XCTAssertEqual(smc.writeCount(for: "F0Md"), 1)
         XCTAssertEqual(smc.numericValue(for: "F0Md"), 0)
     }
+
+    func testManualMaintenancePerformsNoWritesWhenEveryFanStillMatches() throws {
+        let smc = RetryTestSMCClient(values: twoFanValues(mode: 1, forceTest: 0))
+
+        let result = try FanController(smc: smc, timing: .immediate)
+            .maintainManualControl(targets: [
+                FanManualTarget(fanIndex: 0, rpm: 2_000),
+                FanManualTarget(fanIndex: 1, rpm: 2_000)
+            ])
+
+        XCTAssertEqual(result.repairedFanIndices, [])
+        XCTAssertEqual(smc.writeCount(for: "F0Md"), 0)
+        XCTAssertEqual(smc.writeCount(for: "F1Md"), 0)
+        XCTAssertEqual(smc.writeCount(for: "F0Tg"), 0)
+        XCTAssertEqual(smc.writeCount(for: "F1Tg"), 0)
+        XCTAssertEqual(smc.writeCount(for: "Ftst"), 0)
+    }
+
+    func testManualMaintenanceRepairsOnlySystemReclaimedFan() throws {
+        var values = twoFanValues(mode: 1, forceTest: 0)
+        values["F0Md"] = retryUI8("F0Md", 0)
+        values["F0Tg"] = retryFPE2("F0Tg", 5_000)
+        let smc = RetryTestSMCClient(values: values)
+
+        let result = try FanController(smc: smc, timing: .immediate)
+            .maintainManualControl(targets: [
+                FanManualTarget(fanIndex: 0, rpm: 5_000),
+                FanManualTarget(fanIndex: 1, rpm: 2_000)
+            ])
+
+        XCTAssertEqual(result.repairedFanIndices, [0])
+        XCTAssertEqual(smc.numericValue(for: "F0Md"), 1)
+        XCTAssertEqual(smc.numericValue(for: "F0Tg"), 5_000)
+        XCTAssertEqual(smc.writeCount(for: "F0Md"), 1)
+        XCTAssertEqual(smc.writeCount(for: "F1Md"), 0)
+        XCTAssertEqual(smc.writeCount(for: "F1Tg"), 0)
+        XCTAssertEqual(smc.writeCount(for: "Ftst"), 0)
+    }
+
+    func testManualMaintenanceRepairsTargetDriftWithoutRewritingMode() throws {
+        let smc = RetryTestSMCClient(values: oneFanValues(mode: 1, forceTest: 0))
+
+        let result = try FanController(smc: smc, timing: .immediate)
+            .maintainManualControl(targets: [
+                FanManualTarget(fanIndex: 0, rpm: 5_000)
+            ])
+
+        XCTAssertEqual(result.repairedFanIndices, [0])
+        XCTAssertEqual(smc.writeCount(for: "F0Md"), 0)
+        XCTAssertEqual(smc.writeCount(for: "F0Tg"), 1)
+        XCTAssertEqual(smc.numericValue(for: "F0Tg"), 5_000)
+    }
+
+    func testManualMaintenanceRejectsIncompleteFanSetBeforeWriting() {
+        let smc = RetryTestSMCClient(values: twoFanValues(mode: 1, forceTest: 0))
+
+        XCTAssertThrowsError(
+            try FanController(smc: smc, timing: .immediate)
+                .maintainManualControl(targets: [
+                    FanManualTarget(fanIndex: 0, rpm: 5_000)
+                ])
+        ) { error in
+            guard case FanControlError.invalidManualTargets = error else {
+                return XCTFail("Expected invalidManualTargets, received \(error)")
+            }
+        }
+
+        XCTAssertEqual(smc.writeCount(for: "F0Md"), 0)
+        XCTAssertEqual(smc.writeCount(for: "F1Md"), 0)
+        XCTAssertEqual(smc.writeCount(for: "F0Tg"), 0)
+        XCTAssertEqual(smc.writeCount(for: "F1Tg"), 0)
+    }
 }
 
 private enum RetryTestError: Error {
@@ -305,7 +377,10 @@ private func oneFanValues(mode: UInt8, forceTest: UInt8) -> [String: SMCValue] {
 private func twoFanValues(mode: UInt8, forceTest: UInt8) -> [String: SMCValue] {
     var values = oneFanValues(mode: mode, forceTest: forceTest)
     values["FNum"] = retryUI8("FNum", 2)
+    values["F1Mn"] = retryUI16("F1Mn", 2_000)
+    values["F1Mx"] = retryUI16("F1Mx", 8_000)
     values["F1Md"] = retryUI8("F1Md", mode)
+    values["F1Tg"] = retryFPE2("F1Tg", 2_000)
     return values
 }
 

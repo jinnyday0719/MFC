@@ -72,11 +72,30 @@ public struct FanControlResult: Sendable {
     public let strategy: FanControlStrategy
 }
 
+public struct FanManualTarget: Equatable, Sendable {
+    public let fanIndex: Int
+    public let rpm: Double
+
+    public init(fanIndex: Int, rpm: Double) {
+        self.fanIndex = fanIndex
+        self.rpm = rpm
+    }
+}
+
+public struct FanManualMaintenanceResult: Equatable, Sendable {
+    public let repairedFanIndices: [Int]
+
+    public init(repairedFanIndices: [Int]) {
+        self.repairedFanIndices = repairedFanIndices
+    }
+}
+
 public enum FanControlError: Error, LocalizedError, Sendable {
     case invalidFanCount(Double)
     case invalidFanIndex(index: Int, fanCount: Int)
     case invalidRPM(Double)
     case invalidRPMRange(fanIndex: Int, minimum: Double, maximum: Double)
+    case invalidManualTargets(String)
     case unsupportedSMCEncoding(key: String, dataType: String, dataSize: UInt32)
     case modeVerificationFailed(fanIndex: Int, expected: String, actual: Int)
     case valueVerificationFailed(key: String, expected: Int, actual: Int)
@@ -95,6 +114,8 @@ public enum FanControlError: Error, LocalizedError, Sendable {
             "The requested fan speed must be a finite, nonnegative RPM value; received \(rpm)."
         case .invalidRPMRange(let fanIndex, let minimum, let maximum):
             "Fan \(fanIndex) returned an invalid RPM range \(minimum)...\(maximum)."
+        case .invalidManualTargets(let detail):
+            "The retained manual fan targets are invalid: \(detail)."
         case .unsupportedSMCEncoding(let key, let dataType, let dataSize):
             "SMC key \(key) uses unsupported encoding \(dataType) (\(dataSize) bytes)."
         case .modeVerificationFailed(let fanIndex, let expected, let actual):
@@ -183,9 +204,6 @@ struct FanControlTiming: Sendable {
     }
 
     static let production = FanControlTiming(
-        // Enabling Ftst normally acknowledges quickly. Clearing it can lag
-        // behind the per-fan mode transition on Apple Silicon, so Automatic
-        // gets a separate bounded settle window below.
         forceTestWriteAttempts: 40,
         forceTestWriteDelay: 0.05,
         forceTestActivationDelay: 0.5,
@@ -197,9 +215,6 @@ struct FanControlTiming: Sendable {
         automaticModeWriteDelay: 0.05,
         forceTestClearAttempts: 50,
         forceTestClearDelay: 0.1,
-        // This is a failure deadline, not a fixed delay. Successful mode
-        // writes return immediately; transient firmware rejections can retry
-        // for the full bounded window.
         maximumRetryDuration: 15,
         maximumRetryDelay: 0.1
     )
@@ -221,8 +236,6 @@ struct FanControlTiming: Sendable {
     )
 }
 
-// Every public operation is serialized by `controlLock`, including the
-// transaction-local Ftst state below.
 public final class FanController: @unchecked Sendable {
     private struct ManualPreflight {
         let fanIndex: Int
@@ -360,8 +373,6 @@ public final class FanController: @unchecked Sendable {
             )
         } catch {
             do {
-                // Safety recovery gets a fresh bounded window even if the
-                // primary operation exhausted its deadline.
                 try rollback(
                     preflight,
                     deadline: retryDeadline(
@@ -376,6 +387,49 @@ public final class FanController: @unchecked Sendable {
             }
             throw error
         }
+    }
+
+    public func maintainManualControl(
+        targets: [FanManualTarget]
+    ) throws -> FanManualMaintenanceResult {
+        controlLock.lock()
+        defer { controlLock.unlock() }
+
+        try throwIfCancellationRequested()
+        let count = try fanCount()
+        let sortedTargets = targets.sorted { $0.fanIndex < $1.fanIndex }
+        let expectedIndices = Array(0..<count)
+        let actualIndices = sortedTargets.map(\.fanIndex)
+        guard !sortedTargets.isEmpty,
+              actualIndices == expectedIndices else {
+            throw FanControlError.invalidManualTargets(
+                "expected one target for fan indices \(expectedIndices), received \(actualIndices)"
+            )
+        }
+        guard sortedTargets.allSatisfy({ $0.rpm.isFinite && $0.rpm >= 0 }) else {
+            throw FanControlError.invalidManualTargets(
+                "every target RPM must be finite and nonnegative"
+            )
+        }
+
+        var repairedFanIndices: [Int] = []
+        repairedFanIndices.reserveCapacity(count)
+        for target in sortedTargets {
+            try throwIfCancellationRequested()
+            let resolvedMode = try resolveFanMode(fanIndex: target.fanIndex)
+            let observedTarget = try readNumeric("F\(target.fanIndex)Tg")
+            guard resolvedMode.mode != .manual ||
+                    !speedsMatch(observedTarget, target.rpm) else {
+                continue
+            }
+
+            _ = try setManual(fanIndex: target.fanIndex, rpm: target.rpm)
+            repairedFanIndices.append(target.fanIndex)
+        }
+
+        return FanManualMaintenanceResult(
+            repairedFanIndices: repairedFanIndices
+        )
     }
 
     public func setAutomatic(fanIndex: Int) throws {
@@ -393,8 +447,6 @@ public final class FanController: @unchecked Sendable {
         )
     }
 
-    /// Restores every fan in one transaction-like pass. This avoids repeating
-    /// fan-count, all-fan safety, and Ftst verification for each individual fan.
     public func setAutomatic() throws {
         controlLock.lock()
         defer { controlLock.unlock() }
@@ -423,9 +475,6 @@ public final class FanController: @unchecked Sendable {
         }
 
         if !failures.isEmpty {
-            // A reported write/read failure can still leave every fan in a
-            // system-controlled mode. Re-check the complete set and clear Ftst
-            // only when that is demonstrably safe.
             do {
                 if try clearForceTestModeWhenSafe(deadline: forceTestClearRetryDeadline()) {
                     return
@@ -470,10 +519,6 @@ public final class FanController: @unchecked Sendable {
             try throwIfCancellationRequested()
             do {
                 try writeInteger(1, key: preflight.modeKey, reference: preflight.modeValue)
-                // A successful write can lead its readback by a few hundred
-                // milliseconds. Wait briefly before deciding it was ignored;
-                // this keeps later fans on the direct fast path without
-                // trusting an acknowledged-but-unapplied write indefinitely.
                 if try waitForManualModeReadback(
                     fanIndex: preflight.fanIndex,
                     modeKey: preflight.modeKey
@@ -520,19 +565,11 @@ public final class FanController: @unchecked Sendable {
 
         var modeDeadline = deadline
         if try integerValue(forceTestValue, key: "Ftst") == 1 {
-            // Ftst=1 inherited from an earlier command is not necessarily an
-            // active hand-off when every fan is already system controlled.
-            // Normalize that stale state to zero before creating a fresh edge.
-            // If another fan is manual, clearing is unsafe and this returns
-            // false; the same-value Ftst reassert below refreshes the unlock.
             if try clearForceTestModeWhenSafe(deadline: forceTestClearRetryDeadline()) {
                 modeDeadline = retryDeadline()
             }
         }
 
-        // The reference M3/M4 sequence reasserts Ftst whenever a direct mode
-        // write is rejected, even if Ftst already reads as one. This avoids
-        // carrying an expired diagnostic hand-off from another fan/request.
         try writeIntegerWithRetry(
             1,
             key: "Ftst",
@@ -551,9 +588,6 @@ public final class FanController: @unchecked Sendable {
             )
         }
 
-        // Ftst activation and the per-fan firmware hand-off are separate
-        // phases. Give the mode transition its complete bounded window only
-        // after thermalmonitord has had the activation grace period.
         modeDeadline = retryDeadline()
         try writeModeWithRetry(
             fanIndex: preflight.fanIndex,
@@ -739,9 +773,6 @@ public final class FanController: @unchecked Sendable {
                         throw error
                     }
                     lastWriteError = error
-                    // 0x87 can report failure after the target was committed;
-                    // give it read-only settle time. The other transient codes
-                    // mean the write should be retried on the next attempt.
                     needsWrite = firmwareResultCode(error) != 0x87
                 }
             }
@@ -764,10 +795,6 @@ public final class FanController: @unchecked Sendable {
                 lastReadError = error
             }
 
-            // An acknowledged target write normally only needs readback time.
-            // Allow a long poll-only grace period, then re-assert at most once
-            // so an ignored write can recover without continually restarting a
-            // firmware-side pending update.
             if !needsWrite,
                !wroteThisAttempt,
                let reassertAttempt,
@@ -837,9 +864,6 @@ public final class FanController: @unchecked Sendable {
         verifiedRPM: Double,
         checksCancellation: Bool
     ) throws -> Double {
-        // The mode readback can trail a successful mode/target write. Keep
-        // final verification strict, but give that readback a short bounded
-        // window rather than restarting the entire Ftst unlock sequence.
         let deadline = retryDeadline(maximumDuration: 1)
         var lastMode = ObservedFanMode.unknown(-1)
         while true {
@@ -863,7 +887,7 @@ public final class FanController: @unchecked Sendable {
         }
     }
 
-    private func encodeRPM(_ rpm: Double, for target: SMCValue) throws -> [UInt8] {
+    func encodeRPM(_ rpm: Double, for target: SMCValue) throws -> [UInt8] {
         guard rpm.isFinite, rpm >= 0 else {
             throw FanControlError.invalidRPM(rpm)
         }
@@ -891,7 +915,7 @@ public final class FanController: @unchecked Sendable {
         }
     }
 
-    private func resolveFanMode(fanIndex: Int) throws -> (key: String, value: SMCValue, mode: ObservedFanMode) {
+    func resolveFanMode(fanIndex: Int) throws -> (key: String, value: SMCValue, mode: ObservedFanMode) {
         var firstError: Error?
         for key in ["F\(fanIndex)md", "F\(fanIndex)Md"] {
             do {
@@ -949,7 +973,7 @@ public final class FanController: @unchecked Sendable {
         )
     }
 
-    private func encodeInteger(_ rawValue: Int, key: String, reference: SMCValue) throws -> [UInt8] {
+    func encodeInteger(_ rawValue: Int, key: String, reference: SMCValue) throws -> [UInt8] {
         switch (reference.dataType, reference.dataSize) {
         case ("ui8 ", 1):
             guard let value = UInt8(exactly: rawValue) else {
@@ -1050,9 +1074,6 @@ public final class FanController: @unchecked Sendable {
                 lastError = error
             }
 
-            // Verify before reasserting an acknowledged write. Some firmware
-            // publishes the new value only after several reads; writing first
-            // at this boundary can restart that pending transition forever.
             if reassertsAcknowledgedWrite,
                !needsWrite,
                let reassertAt = nextReassertAttempt,
@@ -1144,8 +1165,6 @@ public final class FanController: @unchecked Sendable {
         fanIndex: Int,
         modeKey: String
     ) throws -> Bool {
-        // Zero-delay test timings remain deterministic. Production gives a
-        // successful SMC write up to 500 ms to appear before reasserting it.
         let settleDuration = timing.manualModeWriteDelay > 0
             ? min(0.5, timing.maximumRetryDuration)
             : 0
@@ -1356,10 +1375,6 @@ public final class FanController: @unchecked Sendable {
             return true
         }
         if let code = firmwareResultCode(error) {
-            // Some firmware reports a rejected direct mode write instead of
-            // silently retaining Automatic. Only the observed transient/unlock
-            // results justify changing Ftst; structural key/size/access errors
-            // must fail without entering diagnostic mode.
             return code == 0x82 || code == 0x85
         }
         return false
@@ -1382,9 +1397,6 @@ public final class FanController: @unchecked Sendable {
         guard let code = firmwareResultCode(error) else {
             return false
         }
-        // Communication collision/spurious-data results can clear on retry.
-        // Bad command/parameter, missing, read-only, write-only and size errors
-        // describe a persistent request problem for Ftst.
         return code == 0x80 || code == 0x81
     }
 
@@ -1392,8 +1404,6 @@ public final class FanController: @unchecked Sendable {
         guard let code = firmwareResultCode(error) else {
             return false
         }
-        // 0x82 is the observed M3/M4 response while thermalmonitord is yielding
-        // control after Ftst. Other structural/access errors are not retried.
         return code == 0x80 || code == 0x81 || code == 0x82
     }
 
@@ -1401,9 +1411,6 @@ public final class FanController: @unchecked Sendable {
         guard let code = firmwareResultCode(error) else {
             return false
         }
-        // 0x87 has been observed on Apple Silicon target writes whose values
-        // were nevertheless committed. 0x82 can briefly occur at the end of
-        // the manual-mode handoff; collision/spurious results are transient.
         return code == 0x80 || code == 0x81 || code == 0x82 || code == 0x87
     }
 
@@ -1437,9 +1444,6 @@ public final class FanController: @unchecked Sendable {
     }
 
     private func forceTestClearSettlePollAttempts() -> Int {
-        // Leave most of the clear window read-only so an acknowledged firmware
-        // transition can settle. Still permit a few sparse reassertions when a
-        // successful SMC write was actually ignored.
         if timing.forceTestClearAttempts <= 2 {
             return 1
         }

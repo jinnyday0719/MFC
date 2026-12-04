@@ -395,9 +395,6 @@ final class SMCValueTests: XCTestCase {
         values["F1Tg"] = fpe2("F1Tg", 2_317)
         let smc = FakeSMCClient(values: values)
         smc.manualModeRequiresForceTest = true
-        // Fan 1 briefly reports the Apple Silicon hand-off rejection even
-        // after fan 0 has completed. Refresh Ftst and retry that fan without
-        // rolling fan 0 back to Automatic.
         smc.firmwareRejectedWriteAttempts["F1Md"] = (remaining: 1, code: 0x82)
         let controller = FanController(smc: smc, timing: .immediate)
 

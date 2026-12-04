@@ -3,13 +3,13 @@ import XCTest
 
 @MainActor
 final class PresetSelectionDisplayTests: XCTestCase {
-    func testConfirmedPresetRemainsCheckedWhileTransitionIsInProgress() {
+    func testRequestedPresetIsCheckedBeforeHardwareCompletion() {
         XCTAssertEqual(
             FanCtlMenuBarModel.checkedPreset(
                 selectedPreset: .automatic,
                 pendingPreset: .maximum
             ),
-            .automatic
+            .maximum
         )
     }
 
@@ -23,13 +23,13 @@ final class PresetSelectionDisplayTests: XCTestCase {
         )
     }
 
-    func testPendingAutomaticDoesNotHideConfirmedManualPreset() {
+    func testRequestedAutomaticImmediatelyReplacesManualCheckmark() {
         XCTAssertEqual(
             FanCtlMenuBarModel.checkedPreset(
                 selectedPreset: .maximum,
                 pendingPreset: .automatic
             ),
-            .maximum
+            .automatic
         )
     }
 
@@ -88,6 +88,13 @@ final class PresetSelectionDisplayTests: XCTestCase {
             controlStateRefreshPending: false,
             hasInvalidationTask: false
         ))
+    }
+
+    func testOnlyConfirmedManualPresetCountsAsManualIntent() {
+        XCTAssertTrue(FanCtlMenuBarModel.hasSelectedManualIntent(.maximum))
+        XCTAssertTrue(FanCtlMenuBarModel.hasSelectedManualIntent(.custom(UUID())))
+        XCTAssertFalse(FanCtlMenuBarModel.hasSelectedManualIntent(.automatic))
+        XCTAssertFalse(FanCtlMenuBarModel.hasSelectedManualIntent(nil))
     }
 
     func testEditingPreviousPresetDoesNotOverrideAnotherPendingChoice() {

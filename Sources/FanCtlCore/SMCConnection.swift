@@ -59,8 +59,6 @@ extension SMCError: SMCConnectionRecoveryClassifying {
             .reopenConnection
         case .firmwareRejected, .invalidKey, .invalidDataSize, .invalidDataType,
              .invalidNumericValue:
-            // These errors describe a key, payload, or firmware capability. Reopening
-            // the same AppleSMC service cannot make that data shape valid.
             .retainConnection
         }
     }
@@ -126,9 +124,6 @@ private struct SMCKeyData {
     var version = Version()
     var pLimitData = LimitData()
     var keyInfo = KeyInfo()
-    // Swift embeds KeyInfo using its 9-byte size rather than its 12-byte C stride.
-    // Together with Swift's alignment byte, this field recreates the three bytes
-    // of C tail padding so result/data8/data32/bytes stay at 40/42/44/48.
     var padding: UInt16 = 0
     var result: UInt8 = 0
     var status: UInt8 = 0
@@ -179,13 +174,8 @@ final class SMCKeyMetadataCache: @unchecked Sendable {
         } catch let error as SMCError {
             switch error {
             case .firmwareRejected(_, let code) where code == 0x84:
-                // Key availability is stable for the lifetime of an AppleSMC
-                // connection. Remember unsupported keys so optional sensors do
-                // not issue a kernel call every sample.
                 entries[key] = .permanentFailure(error)
             case .invalidDataSize, .invalidDataType:
-                // Key availability and metadata shape are stable for the lifetime
-                // of an AppleSMC connection.
                 entries[key] = .permanentFailure(error)
             default:
                 break
@@ -294,8 +284,6 @@ public final class SMCConnection: SMCClient, @unchecked Sendable {
         callLock.lock()
         defer { callLock.unlock() }
 
-        // Preserve the pre-write read check: writes are rare and safety-sensitive.
-        // The read still benefits from cached key metadata after its first access.
         let existing = try read(key)
         try write(key, bytes: bytes, expectedDataSize: existing.dataSize)
     }

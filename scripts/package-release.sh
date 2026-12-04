@@ -22,13 +22,8 @@ BUNDLE_ID="$(read_swift_constant appBundleIdentifier)"
 HELPER_ID="$(read_swift_constant helperBundleIdentifier)"
 EXPECTED_TEAM_ID="$(read_swift_constant developerTeamIdentifier)"
 HELPER_EXECUTABLE="$(read_swift_constant helperExecutableName)"
-LEGACY_APP_BUNDLE_ID="$(read_swift_constant legacyAppBundleIdentifier)"
-LEGACY_CLEANUP_APP_NAME="$(read_swift_constant legacyCleanupAppName)"
-LEGACY_CLEANUP_EXECUTABLE="$(read_swift_constant legacyCleanupExecutableName)"
 APP="$ROOT/.build/$APP_NAME.app"
 HELPER="$APP/Contents/Library/LaunchServices/$HELPER_EXECUTABLE"
-LEGACY_CLEANUP_APP="$APP/Contents/Library/Helpers/$LEGACY_CLEANUP_APP_NAME.app"
-LEGACY_CLEANUP="$LEGACY_CLEANUP_APP/Contents/MacOS/$LEGACY_CLEANUP_EXECUTABLE"
 DIST="$ROOT/dist"
 
 APP_VERSION="${APP_VERSION:-}"
@@ -189,9 +184,6 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# Remove the old artifact from the final path before any build/signing work.
-# If anything below fails, the previous known-good DMG remains recoverable as
-# `.previous` and cannot be mistaken for the attempted release.
 if [[ -f "$DMG" ]]; then
     if [[ -e "$PREVIOUS_DMG" ]]; then
         echo "Cannot isolate the existing DMG because a previous backup already exists: $PREVIOUS_DMG" >&2
@@ -217,16 +209,16 @@ rm -rf "$RELEASE_DSYM_DIR"
 ditto "$BUILT_DSYM_DIR" "$RELEASE_DSYM_DIR"
 
 if [[ ! -x "$APP/Contents/MacOS/$APP_EXECUTABLE" ||
-      ! -x "$HELPER" ||
-      ! -x "$LEGACY_CLEANUP" ]]; then
+      ! -x "$HELPER" ]]; then
     echo "Release bundle is missing an expected executable." >&2
     exit 1
 fi
 
-codesign --force --timestamp --options runtime \
-    --sign "$IDENTITY" \
-    --identifier "$LEGACY_APP_BUNDLE_ID" \
-    "$LEGACY_CLEANUP_APP"
+FRAMEWORK="$APP/Contents/Frameworks/Sparkle.framework"
+SPARKLE="$FRAMEWORK/Versions/Current"
+for component in "$SPARKLE"/XPCServices/*.xpc "$SPARKLE/Autoupdate" "$SPARKLE/Updater.app" "$FRAMEWORK"; do
+    codesign --force --timestamp --options runtime --preserve-metadata=entitlements --sign "$IDENTITY" "$component"
+done
 
 codesign --force --timestamp --options runtime \
     --sign "$IDENTITY" \
@@ -239,8 +231,8 @@ codesign --force --timestamp --options runtime \
     "$APP"
 
 codesign --verify --strict --verbose=2 "$HELPER"
-codesign --verify --deep --strict --verbose=2 "$LEGACY_CLEANUP_APP"
 codesign --verify --deep --strict --verbose=2 "$APP"
+python3 "$ROOT/scripts/verify-smjobbless.py" "$APP" "$HELPER_ID" --signed
 
 signature_details() {
     codesign --display --verbose=4 "$1" 2>&1
@@ -282,12 +274,8 @@ verify_signature() {
 
 APP_TEAM="$(verify_signature "$APP" "$BUNDLE_ID")"
 HELPER_TEAM="$(verify_signature "$HELPER" "$HELPER_ID")"
-LEGACY_CLEANUP_TEAM="$(
-    verify_signature "$LEGACY_CLEANUP_APP" "$LEGACY_APP_BUNDLE_ID"
-)"
-if [[ "$APP_TEAM" != "$HELPER_TEAM" ||
-      "$APP_TEAM" != "$LEGACY_CLEANUP_TEAM" ]]; then
-    echo "Signing team mismatch: app='$APP_TEAM', helper='$HELPER_TEAM', cleanup='$LEGACY_CLEANUP_TEAM'" >&2
+if [[ "$APP_TEAM" != "$HELPER_TEAM" ]]; then
+    echo "Signing team mismatch: app='$APP_TEAM', helper='$HELPER_TEAM'" >&2
     exit 1
 fi
 if [[ "$APP_TEAM" != "$EXPECTED_TEAM_ID" ]]; then
@@ -350,6 +338,19 @@ xcrun stapler validate "$STAGED_DMG"
 codesign --verify --strict --verbose=2 "$STAGED_DMG"
 spctl --assess --type open --context context:primary-signature --verbose "$STAGED_DMG"
 
+SPARKLE_TOOLS="$ROOT/.build/artifacts/sparkle/Sparkle/bin"
+if [[ "$("$SPARKLE_TOOLS/generate_keys" --account "$BUNDLE_ID" -p)" != "$(plutil -extract SUPublicEDKey raw "$APP/Contents/Info.plist")" ]]; then
+    echo "MFC update signing key does not match the app." >&2
+    exit 1
+fi
+FEED_STAGE="$DMG_ROOT/feed"
+mkdir "$FEED_STAGE"
+ln "$STAGED_DMG" "$FEED_STAGE/${DMG##*/}"
+cp "$ROOT/docs/appcast.xml" "$FEED_STAGE/appcast.xml"
+"$SPARKLE_TOOLS/generate_appcast" --account "$BUNDLE_ID" --maximum-deltas 0 \
+    --download-url-prefix "https://github.com/jinnyday0719/menubar-fancontrol/releases/download/v$APP_VERSION/" \
+    -o "$FEED_STAGE/appcast.xml" "$FEED_STAGE"
+mv -f "$FEED_STAGE/appcast.xml" "$DIST/appcast.xml"
 mv -f "$STAGED_DMG" "$DMG"
 RELEASE_SUCCEEDED=true
 

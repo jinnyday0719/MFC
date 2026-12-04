@@ -1,22 +1,31 @@
 // swift-tools-version: 6.0
 
 import PackageDescription
+import Foundation
+
+let helperBuild = ProcessInfo.processInfo.environment["BUILD_NUMBER"] ?? "0"
 
 let package = Package(
-    name: "MenuBarFanControl",
+    name: "MFC",
     platforms: [
-        .macOS(.v14)
+        .macOS("27.0")
     ],
     products: [
-        .library(name: "FanCtlCore", targets: ["FanCtlCore"]),
-        .executable(name: "menubar-fancontrol", targets: ["FanCtlMenuBar"]),
-        .executable(name: "menubar-fancontrol-helper", targets: ["FanCtlHelper"]),
-        .executable(
-            name: "menubar-fancontrol-legacy-cleanup",
-            targets: ["FanCtlLegacyCleanup"]
-        )
+        .library(name: "MFCCore", targets: ["FanCtlCore"]),
+        .executable(name: "mfc", targets: ["FanCtlMenuBar"]),
+        .executable(name: "mfc-helper", targets: ["FanCtlHelper"])
     ],
+    dependencies: [.package(url: "https://github.com/sparkle-project/Sparkle", exact: "2.10.0")],
     targets: [
+        .target(
+            name: "FanCtlPrivilegeBridge",
+            linkerSettings: [.linkedFramework("Security"), .linkedFramework("ServiceManagement")]
+        ),
+        .target(
+            name: "FanCtlSMCWrite",
+            cSettings: [.define("FCTL_HELPER_VERSION", to: "\"\(helperBuild)\"")],
+            linkerSettings: [.linkedFramework("IOKit"), .linkedFramework("Security")]
+        ),
         .target(
             name: "FanCtlCore",
             linkerSettings: [
@@ -28,7 +37,7 @@ let package = Package(
         ),
         .executableTarget(
             name: "FanCtlMenuBar",
-            dependencies: ["FanCtlCore", "FanCtlHelperXPC"],
+            dependencies: ["FanCtlCore", "FanCtlHelperXPC", "FanCtlPrivilegeBridge", .product(name: "Sparkle", package: "Sparkle")],
             linkerSettings: [
                 .linkedFramework("AppKit"),
                 .linkedFramework("IOKit"),
@@ -38,26 +47,19 @@ let package = Package(
         ),
         .executableTarget(
             name: "FanCtlHelper",
-            dependencies: ["FanCtlCore", "FanCtlHelperXPC"],
+            dependencies: ["FanCtlSMCWrite"],
             linkerSettings: [
                 .linkedFramework("Security")
             ]
         ),
-        .executableTarget(
-            name: "FanCtlLegacyCleanup",
-            dependencies: ["FanCtlCore", "FanCtlHelperXPC"],
-            linkerSettings: [
-                .linkedFramework("ServiceManagement")
-            ]
-        ),
         .testTarget(
-            name: "MenuBarFanControlCoreTests",
+            name: "MFCCoreTests",
             dependencies: ["FanCtlCore"],
-            path: "Tests/MenuBarFanControlCoreTests"
+            path: "Tests/MFCCoreTests"
         ),
         .testTarget(
             name: "FanCtlHelperXPCTests",
-            dependencies: ["FanCtlHelperXPC"]
+            dependencies: ["FanCtlHelperXPC", "FanCtlSMCWrite"]
         ),
         .testTarget(
             name: "FanCtlMenuBarTests",

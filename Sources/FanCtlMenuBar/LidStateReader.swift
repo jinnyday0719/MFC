@@ -47,8 +47,6 @@ private final class RootDomainHandle: @unchecked Sendable {
             return state
         }
 
-        // The root-domain handle can become stale across sleep or a power
-        // management service restart. Reacquire it once before giving up.
         IOObjectRelease(service)
         service = Self.openService()
         guard service != 0 else {
@@ -79,12 +77,7 @@ private final class RootDomainHandle: @unchecked Sendable {
 }
 
 final class LidStateObservation: @unchecked Sendable {
-    // IOPM.h declares this macro as
-    // iokit_family_msg(sub_iokit_powermanagement, 0x100). Clang cannot import
-    // that macro into Swift, so retain the SDK-defined UInt32 value here.
     private static let clamshellStateChangeMessage: UInt32 = 0xe003_4100
-    // IOMessage.h declares iokit_common_msg(0x010), which Clang also cannot
-    // import into Swift.
     private static let serviceTerminatedMessage: UInt32 = 0xe000_0010
     private static let clamshellStateBit: UInt = 1 << 0
 

@@ -26,132 +26,7 @@ private enum FanCtlDefaults {
     static let launchAtLoginEnabledKey = "launchAtLoginEnabled"
     static let menuBarTitleFormatKey = "menuBarTitleFormat"
     static let appLanguageCodeKey = "appLanguageCode"
-    static let updateCheckAtLaunchEnabledKey = "updateCheckAtLaunchEnabled"
     static let userPresetsKey = "userFanPresets"
-    static let legacyLaunchAtLoginIntentKey =
-        "menuBarFanControlLegacyLaunchAtLoginIntent"
-    static let legacyLaunchAtLoginRemovalRecordedKey =
-        "menuBarFanControlLegacyLaunchAtLoginRemovalRecorded"
-}
-
-enum LegacyPreferencesMigration {
-    private static let completedVersion = 2
-    private static let completedVersionKey =
-        "menuBarFanControlIdentifierMigrationVersion"
-    private static let copiedKeys = [
-        FanCtlDefaults.didAskLaunchAtLoginKey,
-        FanCtlDefaults.launchAtLoginEnabledKey,
-        FanCtlDefaults.menuBarTitleFormatKey,
-        FanCtlDefaults.appLanguageCodeKey,
-        FanCtlDefaults.updateCheckAtLaunchEnabledKey,
-        FanCtlDefaults.userPresetsKey
-    ]
-
-    static func stageIfNeeded(
-        defaults: UserDefaults,
-        currentBundleIdentifier: String?,
-        legacyDomain: [String: Any]?
-    ) {
-        guard currentBundleIdentifier ==
-                FanCtlHelperConstants.appBundleIdentifier,
-              defaults.integer(forKey: completedVersionKey) < completedVersion else {
-            return
-        }
-
-        if let legacyDomain {
-            let valuesToCopy = FanCtlLegacyPreferencePlanner.valuesToCopy(
-                keys: copiedKeys,
-                legacyDomain: legacyDomain
-            )
-            for (key, value) in valuesToCopy {
-                defaults.set(value, forKey: key)
-            }
-        }
-    }
-
-    static func complete(
-        defaults: UserDefaults,
-        currentBundleIdentifier: String?
-    ) {
-        guard currentBundleIdentifier ==
-                FanCtlHelperConstants.appBundleIdentifier else {
-            return
-        }
-        defaults.set(completedVersion, forKey: completedVersionKey)
-    }
-
-    static func refreshAndComplete(
-        defaults: UserDefaults,
-        currentBundleIdentifier: String?,
-        legacyDomain: [String: Any]?
-    ) {
-        stageIfNeeded(
-            defaults: defaults,
-            currentBundleIdentifier: currentBundleIdentifier,
-            legacyDomain: legacyDomain
-        )
-        complete(
-            defaults: defaults,
-            currentBundleIdentifier: currentBundleIdentifier
-        )
-    }
-}
-
-enum LegacyLaunchAtLoginIntentMigration {
-    static func reconcile(
-        defaults: UserDefaults,
-        observedLegacyStatus: FanCtlLegacyServiceStatus
-    ) {
-        guard defaults.bool(
-            forKey: FanCtlDefaults.legacyLaunchAtLoginRemovalRecordedKey
-        ),
-        defaults.object(
-            forKey: FanCtlDefaults.legacyLaunchAtLoginIntentKey
-        ) is Bool,
-        observedLegacyStatus == .inactive else {
-            clear(defaults: defaults)
-            return
-        }
-    }
-
-    static func recordSuccessfulRemoval(
-        defaults: UserDefaults,
-        removedRegistrationStatus: FanCtlLegacyServiceStatus
-    ) {
-        guard removedRegistrationStatus != .inactive else {
-            return
-        }
-        defaults.set(
-            removedRegistrationStatus == .enabled,
-            forKey: FanCtlDefaults.legacyLaunchAtLoginIntentKey
-        )
-        defaults.set(
-            true,
-            forKey:
-                FanCtlDefaults.legacyLaunchAtLoginRemovalRecordedKey
-        )
-    }
-
-    static func persistedIntent(defaults: UserDefaults) -> Bool? {
-        guard defaults.bool(
-            forKey: FanCtlDefaults.legacyLaunchAtLoginRemovalRecordedKey
-        ) else {
-            return nil
-        }
-        return defaults.object(
-            forKey: FanCtlDefaults.legacyLaunchAtLoginIntentKey
-        ) as? Bool
-    }
-
-    static func clear(defaults: UserDefaults) {
-        defaults.removeObject(
-            forKey: FanCtlDefaults.legacyLaunchAtLoginIntentKey
-        )
-        defaults.removeObject(
-            forKey:
-                FanCtlDefaults.legacyLaunchAtLoginRemovalRecordedKey
-        )
-    }
 }
 
 private enum AppLanguage: String, CaseIterable {
@@ -195,46 +70,24 @@ enum L10n {
     static var windowMenu: String { text("윈도우", "Window") }
     static var closeWindow: String { text("닫기", "Close") }
     static var launchAtLoginPromptTitle: String { text("로그인 시 열기", "Open at Login") }
-    static var launchAtLoginPromptMessage: String { text("MenuBar FanControl을 로그인할 때 자동으로 열 수 있습니다.", "MenuBar FanControl can open automatically when you log in.") }
-    static var launchAtLoginMigrationApprovalMessage: String {
-        text(
-            "이전 버전의 자동 실행 설정을 이어가려면 시스템 설정의 로그인 항목에서 MenuBar FanControl을 허용해주세요. 자동 실행을 사용하지 않고 계속할 수도 있습니다.",
-            "To preserve the previous auto-launch setting, allow MenuBar FanControl in Login Items. You can also continue without auto launch."
-        )
-    }
-    static func launchAtLoginMigrationFailedMessage(
-        reason: String
-    ) -> String {
-        text(
-            "자동 실행 설정을 옮기지 못했습니다.\n\(reason)\n\n자동 실행 없이 계속하거나 앱을 종료한 뒤 다시 시도할 수 있습니다.",
-            "The auto-launch setting could not be migrated.\n\(reason)\n\nContinue without auto launch, or quit and try again."
-        )
-    }
-    static var continueWithoutAutoLaunch: String {
-        text("자동 실행 없이 계속", "Continue Without Auto Launch")
-    }
-    static var launchAtLoginRegistrationInactive: String {
-        text(
-            "로그인 항목 등록이 활성 상태가 되지 않았습니다.",
-            "The login item registration did not become active."
-        )
-    }
-    static var unknownLaunchAtLoginStatus: String {
-        text(
-            "로그인 항목이 알 수 없는 상태를 반환했습니다.",
-            "The login item returned an unknown status."
-        )
-    }
+    static var launchAtLoginPromptMessage: String { text("MFC를 로그인할 때 자동으로 열 수 있습니다.", "MFC can open automatically when you log in.") }
     static var allow: String { text("허용", "Allow") }
     static var openSystemSettings: String { text("설정 열기", "Open Settings") }
     static var later: String { text("나중에", "Later") }
-    static var fanPresetsHeader: String { text("팬 사전 설정:", "Fan Presets:") }
-    static var createPreset: String { text("사전 설정 만들기", "Create Preset") }
-    static var settings: String { text("설정...", "Settings...") }
-    static var more: String { text("더보기", "More") }
-    static var checkForUpdates: String { text("업데이트 확인...", "Check for Updates...") }
-    static var openGitHub: String { text("GitHub 바로가기", "Open GitHub") }
+    static var fanPresetsHeader: String { text("팬 사전 설정", "Fan Presets") }
+    static var createPreset: String { text("사전 설정 만들기…", "Create Preset…") }
+    static var settings: String { text("MFC 설정…", "MFC Settings…") }
     static var general: String { text("일반", "General") }
+    static var about: String { text("정보", "About") }
+    static var checkForUpdates: String { text("업데이트 확인", "Check for Updates") }
+    static var updateReady: String { text("업데이트 보기…", "View Update…") }
+    static var reportIssue: String { text("문제 제보", "Report an Issue") }
+    static func versionAndBuild(_ version: String, _ build: String) -> String {
+        text("버전 \(version) (\(build))", "Version \(version) (\(build))")
+    }
+    static func updateVersionAvailable(_ version: String) -> String {
+        text("새 버전 \(version)이 있습니다.", "Version \(version) is available.")
+    }
     static var presets: String { text("사전 설정", "Presets") }
     static var name: String { text("이름", "Name") }
     static var add: String { text("추가", "Add") }
@@ -244,9 +97,9 @@ enum L10n {
     static var nameFieldLabel: String { text("이름:", "Name:") }
     static var addPresetTitle: String { text("사전 설정 추가", "Add Preset") }
     static var cancel: String { text("취소", "Cancel") }
-    static var launchAtLoginSection: String { text("  자동 실행", "  Auto Launch") }
-    static var launchAtLoginSetting: String { text("로그인 시 MenuBar FanControl을 자동 실행", "Open MenuBar FanControl at login") }
-    static var checkForUpdatesAtLaunch: String { text("앱 시작 시 GitHub 릴리즈 확인", "Check GitHub Releases at launch") }
+    static var launchAtLoginSection: String { text("  실행", "  Launch") }
+    static var launchAtLoginSetting: String { text("로그인 시 실행", "Open at login") }
+    static var checkForUpdatesAtLaunch: String { text("자동으로 업데이트 확인", "Automatically check for updates") }
     static var languageSection: String { text("  언어", "  Language") }
     static var appLanguage: String { text("앱 언어", "App language") }
     static var menuBarDisplaySection: String { text("  메뉴바 표시", "  Menu Bar Display") }
@@ -256,7 +109,7 @@ enum L10n {
     static var maximumSpeed: String { text("최고 속도", "Maximum Speed") }
     static var presetBaseName: String { text("사전 설정", "Preset") }
     static var maximum: String { text("최대", "Max") }
-    static var installingPermission: String { text("팬 제어 준비 중...", "Preparing fan control...") }
+    static var installingPermission: String { text("팬 제어 준비 중…", "Preparing fan control…") }
     static var fanPresetFailedAndRestoredAutomatic: String {
         text(
             "팬 설정을 적용하지 못해 자동 모드로 되돌렸습니다.",
@@ -302,11 +155,11 @@ enum L10n {
     static var helperApprovalPromptTitle: String { text("백그라운드 앱 허용", "Allow Background App") }
     static var helperApprovalPromptMessage: String {
         text(
-            "팬 제어를 사용하려면 시스템 설정에서 MenuBar FanControl을 백그라운드 앱으로 허용해야 합니다.",
-            "To control fans, allow MenuBar FanControl as a background app in System Settings."
+            "팬 제어 도우미를 설치하려면 macOS 관리자 인증이 필요합니다.",
+            "Administrator authorization is required to install the MFC fan control helper."
         )
     }
-    static var helperRequiresApproval: String { text("백그라운드 앱에서 MenuBar FanControl을 허용해주세요.", "Allow MenuBar FanControl in Background Apps.") }
+    static var helperRequiresApproval: String { text("MFC 도우미 설치를 위한 관리자 인증을 완료해주세요.", "Complete administrator authorization to install the MFC helper.") }
     static var presetDataUnreadable: String { text("저장된 사전 설정을 읽을 수 없습니다.", "Saved presets could not be read.") }
     static var manualFanModeDetected: String {
         text(
@@ -332,13 +185,6 @@ enum L10n {
             "Current fan speed no longer matches the selected preset."
         )
     }
-    static var updateAvailableTitle: String { text("새 버전이 있습니다", "Update Available") }
-    static var noUpdatesTitle: String { text("최신 버전입니다", "You're Up to Date") }
-    static var updateCheckFailedTitle: String { text("업데이트 확인 실패", "Update Check Failed") }
-    static var openGitHubButton: String { text("GitHub 열기", "Open GitHub") }
-    static var invalidUpdateResponse: String { text("GitHub 응답이 올바르지 않습니다.", "Invalid GitHub response.") }
-    static var releaseNotFound: String { text("GitHub 릴리즈 정보를 찾을 수 없습니다.", "GitHub release information could not be found.") }
-
     static func invalidRPMMessage(range: ClosedRange<Int>) -> String {
         text(
             "RPM은 \(range.lowerBound)~\(range.upperBound) 사이의 숫자만 사용할 수 있습니다.",
@@ -357,44 +203,8 @@ enum L10n {
         text("사전 설정 \(index)", "Preset \(index)")
     }
 
-    static func updateAvailableMessage(version: String) -> String {
-        text(
-            "MenuBar FanControl \(version)을 사용할 수 있습니다.\nGitHub에서 최신 버전을 다운로드하세요.",
-            "MenuBar FanControl \(version) is available.\nDownload the latest version from GitHub."
-        )
-    }
-
-    static func noUpdatesMessage(version: String) -> String {
-        text(
-            "현재 MenuBar FanControl \(version)을 사용 중입니다.",
-            "You're currently using MenuBar FanControl \(version)."
-        )
-    }
-
-    static func updateCheckFailedMessage(reason: String) -> String {
-        text(
-            "업데이트 정보를 확인할 수 없습니다.\n\(reason)",
-            "Unable to check for updates.\n\(reason)"
-        )
-    }
-
-    static var brandMigrationTitle: String {
-        text("이전 버전 정리", "Remove the Previous Version")
-    }
-
-    static var brandMigrationMessage: String {
-        text(
-            "이전 버전 앱이 함께 설치되어 있습니다. 두 앱이 동시에 팬을 제어하지 않도록 이전 앱을 정상 종료하고 기존 팬 helper와 로그인 항목을 해제한 다음 휴지통으로 옮깁니다.",
-            "A previous version is still installed. To prevent two apps from controlling the fans at the same time, MenuBar FanControl will quit it normally, unregister its fan helper and login item, and then move it to the Trash."
-        )
-    }
-
     static var cleanUpAndContinue: String {
         text("정리하고 계속", "Remove and Continue")
-    }
-
-    static var quitNewApp: String {
-        text("앱 종료", "Quit")
     }
 
     static var moveToApplicationsTitle: String {
@@ -403,878 +213,20 @@ enum L10n {
 
     static var moveToApplicationsMessage: String {
         text(
-            "먼저 MenuBar FanControl을 Applications 폴더로 옮긴 뒤 다시 열어주세요. 현재 위치에서는 이전 버전을 안전하게 교체할 수 없습니다.",
-            "Move MenuBar FanControl to the Applications folder and open it again. The previous version cannot be replaced safely from the current location."
+            "먼저 MFC를 Applications 폴더로 옮긴 뒤 다시 열어주세요. 현재 위치에서는 이전 버전을 안전하게 교체할 수 없습니다.",
+            "Move MFC to the Applications folder and open it again. The previous version cannot be replaced safely from the current location."
         )
     }
 
-    static func brandMigrationFailed(reason: String) -> String {
-        text(
-            "이전 버전을 안전하게 정리하지 못했습니다.\n\(reason)\n\n이전 앱이나 helper를 직접 삭제하지 마세요. 이전 버전을 정상 종료한 뒤 다시 시도하고, 계속 실패하면 Mac을 재시동한 다음 MenuBar FanControl을 다시 열어주세요.",
-            "The previous version could not be removed safely.\n\(reason)\n\nDo not delete the previous app or helper manually. Quit the previous version normally and try again. If it still fails, restart your Mac and reopen MenuBar FanControl."
-        )
-    }
-
-    static var brandMigrationQuitTimedOut: String {
-        text(
-            "이전 버전이 제한 시간 안에 종료되지 않았습니다.",
-            "The previous version did not quit within the allowed time."
-        )
-    }
-
-    static var brandMigrationIdentityMismatch: String {
-        text(
-            "이전 앱의 서명 또는 식별자가 현재 앱과 일치하지 않습니다.",
-            "The previous app's signature or identifier does not match this app."
-        )
-    }
-
-    static var brandMigrationLegacyLocationUnsupported: String {
-        text(
-            "이전 버전이 Applications 폴더 밖에서 실행 중이거나 자동으로 휴지통에 옮길 수 없는 위치에 있습니다.",
-            "The previous version is running outside the Applications folder or cannot be moved to the Trash automatically."
-        )
-    }
 }
 
 private extension Notification.Name {
+    static let fanCtlUpdatesDidChange = Notification.Name("FanCtlUpdatesDidChange")
     static let fanCtlLanguageDidChange = Notification.Name("FanCtlLanguageDidChange")
 }
 
 private enum AppLinks {
     static let githubRepository = URL(string: "https://github.com/jinnyday0719/menubar-fancontrol")!
-    static let githubLatestRelease = URL(string: "https://github.com/jinnyday0719/menubar-fancontrol/releases/latest")!
-    static let githubLatestReleaseAPI = URL(string: "https://api.github.com/repos/jinnyday0719/menubar-fancontrol/releases/latest")!
-}
-
-private enum AppPreferences {
-    static var isUpdateCheckAtLaunchEnabled: Bool {
-        guard UserDefaults.standard.object(forKey: FanCtlDefaults.updateCheckAtLaunchEnabledKey) != nil else {
-            return true
-        }
-        return UserDefaults.standard.bool(forKey: FanCtlDefaults.updateCheckAtLaunchEnabledKey)
-    }
-
-    static func setUpdateCheckAtLaunchEnabled(_ isEnabled: Bool) {
-        UserDefaults.standard.set(isEnabled, forKey: FanCtlDefaults.updateCheckAtLaunchEnabledKey)
-    }
-}
-
-private struct GitHubRelease: Decodable {
-    let tagName: String
-    let htmlURL: URL?
-
-    enum CodingKeys: String, CodingKey {
-        case tagName = "tag_name"
-        case htmlURL = "html_url"
-    }
-}
-
-private struct AppVersion: Comparable {
-    let components: [Int]
-    let rawValue: String
-
-    init(_ rawValue: String) {
-        let trimmedValue = rawValue
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            .trimmingCharacters(in: CharacterSet(charactersIn: "vV"))
-        let numericPrefix = trimmedValue.split(separator: "-", maxSplits: 1).first.map(String.init) ?? trimmedValue
-        components = numericPrefix
-            .split(separator: ".")
-            .map { Int($0) ?? 0 }
-        self.rawValue = trimmedValue
-    }
-
-    static var current: AppVersion {
-        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.0.0"
-        return AppVersion(version)
-    }
-
-    static func < (lhs: AppVersion, rhs: AppVersion) -> Bool {
-        let count = max(lhs.components.count, rhs.components.count)
-        for index in 0..<count {
-            let left = index < lhs.components.count ? lhs.components[index] : 0
-            let right = index < rhs.components.count ? rhs.components[index] : 0
-            if left != right {
-                return left < right
-            }
-        }
-        return false
-    }
-}
-
-private enum UpdateCheckError: LocalizedError {
-    case invalidResponse
-    case httpStatus(Int)
-
-    var errorDescription: String? {
-        switch self {
-        case .invalidResponse:
-            L10n.invalidUpdateResponse
-        case .httpStatus(404):
-            L10n.releaseNotFound
-        case .httpStatus(let statusCode):
-            "GitHub API returned HTTP \(statusCode)."
-        }
-    }
-}
-
-private enum UpdateChecker {
-    static func latestRelease() async throws -> GitHubRelease {
-        var request = URLRequest(url: AppLinks.githubLatestReleaseAPI)
-        request.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
-        request.setValue("MenuBar-FanControl", forHTTPHeaderField: "User-Agent")
-
-        let (data, response) = try await URLSession.shared.data(for: request)
-        guard let httpResponse = response as? HTTPURLResponse else {
-            throw UpdateCheckError.invalidResponse
-        }
-        guard httpResponse.statusCode == 200 else {
-            throw UpdateCheckError.httpStatus(httpResponse.statusCode)
-        }
-        return try JSONDecoder().decode(GitHubRelease.self, from: data)
-    }
-}
-
-@MainActor
-private enum BrandMigration {
-    private static let completedVersion = 2
-    private static let completedVersionKey = "menuBarFanControlBrandMigrationVersion"
-    private static let legacyBundleFilename = "mFanCtl.app"
-    private static let legacyDisplayName = "mFanCtl"
-    private static let legacyExecutableName = "mFanCtl"
-
-    static func runIfNeeded() async -> Bool {
-        let needsRegistrationRefresh =
-            UserDefaults.standard.integer(forKey: completedVersionKey) < completedVersion
-
-        let currentBundleURL = Bundle.main.bundleURL
-            .resolvingSymlinksInPath()
-            .standardizedFileURL
-
-        // Unsigned development bundles have no stable TeamIdentifier and must
-        // never move an installed, signed application.
-        guard Bundle.main.object(
-            forInfoDictionaryKey: "FanControlDistributionBuild"
-        ) as? Bool == true,
-        Bundle.main.bundleIdentifier ==
-            FanCtlHelperConstants.appBundleIdentifier,
-        let currentTeamIdentifier = signingTeamIdentifier(for: currentBundleURL),
-        currentTeamIdentifier == FanCtlHelperConstants.developerTeamIdentifier else {
-            return true
-        }
-
-        LegacyPreferencesMigration.stageIfNeeded(
-            defaults: .standard,
-            currentBundleIdentifier: Bundle.main.bundleIdentifier,
-            legacyDomain: UserDefaults.standard.persistentDomain(
-                forName: FanCtlHelperConstants.legacyAppBundleIdentifier
-            )
-        )
-
-        let otherApplications = NSRunningApplication
-            .runningApplications(
-                withBundleIdentifier: FanCtlHelperConstants.legacyAppBundleIdentifier
-            )
-            .filter { $0.processIdentifier != ProcessInfo.processInfo.processIdentifier }
-
-        var legacyBundleURLs = knownLegacyBundleURLs()
-        for application in otherApplications {
-            guard let bundleURL = application.bundleURL,
-                  isLegacyBundle(bundleURL) else {
-                continue
-            }
-            legacyBundleURLs.insert(
-                bundleURL.resolvingSymlinksInPath().standardizedFileURL
-            )
-        }
-        legacyBundleURLs.remove(currentBundleURL)
-
-        let existingLegacyBundleURLs = legacyBundleURLs
-            .filter { FileManager.default.fileExists(atPath: $0.path) }
-            .sorted { $0.path < $1.path }
-
-        guard !existingLegacyBundleURLs.isEmpty || !otherApplications.isEmpty else {
-            if needsRegistrationRefresh {
-                let inspectedReport: FanCtlLegacyCleanupReport
-                do {
-                    inspectedReport =
-                        try await FanCtlLegacyServiceCleanupRunner.inspect()
-                } catch {
-                    showMigrationFailure(error.localizedDescription)
-                    return false
-                }
-                LegacyLaunchAtLoginIntentMigration.reconcile(
-                    defaults: .standard,
-                    observedLegacyStatus:
-                        inspectedReport.initialLoginItemStatus
-                )
-                let hasEnabledLaunchAtLoginRegistration =
-                    SMAppService.mainApp.status == .enabled
-                let hasLegacyPreferences = UserDefaults.standard.persistentDomain(
-                    forName: FanCtlHelperConstants.legacyAppBundleIdentifier
-                ) != nil
-                let hasPersistedLaunchAtLoginIntent =
-                    LegacyLaunchAtLoginIntentMigration.persistedIntent(
-                        defaults: .standard
-                    ) != nil
-                let hasLegacyService =
-                    inspectedReport.initialDaemonStatus != .inactive ||
-                    inspectedReport.initialLoginItemStatus != .inactive ||
-                    inspectedReport.manualHelperInstallDetected
-                if (
-                    UserDefaults.standard.bool(
-                        forKey: FanCtlDefaults.launchAtLoginEnabledKey
-                    ) || hasEnabledLaunchAtLoginRegistration ||
-                        hasLegacyPreferences ||
-                        hasPersistedLaunchAtLoginIntent ||
-                        hasLegacyService
-                ), !FanCtlApplicationLocation.isInstalledApplication(currentBundleURL) {
-                    showAlert(
-                        title: L10n.moveToApplicationsTitle,
-                        message: L10n.moveToApplicationsMessage
-                    )
-                    return false
-                }
-                guard noLegacyApplicationsAreRunning() else {
-                    showMigrationFailure(
-                        L10n.brandMigrationQuitTimedOut
-                    )
-                    return false
-                }
-                guard let cleanupReport = await cleanUpLegacyServices(
-                    inspectedReport: inspectedReport
-                ) else {
-                    return false
-                }
-                guard noLegacyApplicationsAreRunning() else {
-                    showMigrationFailure(
-                        L10n.brandMigrationQuitTimedOut
-                    )
-                    return false
-                }
-                completePreferenceMigration()
-                guard await refreshLaunchAtLoginRegistrationIfNeeded(
-                    legacyLoginItemStatus:
-                        cleanupReport.initialLoginItemStatus
-                ) else {
-                    return false
-                }
-                rememberCompletion()
-            }
-            return true
-        }
-
-        guard FanCtlApplicationLocation.isInstalledApplication(currentBundleURL) else {
-            showAlert(
-                title: L10n.moveToApplicationsTitle,
-                message: L10n.moveToApplicationsMessage
-            )
-            return false
-        }
-
-        let legacyApplications = otherApplications.filter {
-            guard let bundleURL = $0.bundleURL else {
-                return false
-            }
-            return isLegacyBundle(bundleURL)
-        }
-        guard legacyApplications.count == otherApplications.count else {
-            showMigrationFailure(L10n.brandMigrationQuitTimedOut)
-            return false
-        }
-
-        guard existingLegacyBundleURLs.allSatisfy({
-            isTrustedLegacyBundle(
-                $0,
-                currentTeamIdentifier: currentTeamIdentifier
-            )
-        }) else {
-            showMigrationFailure(L10n.brandMigrationIdentityMismatch)
-            return false
-        }
-        guard existingLegacyBundleURLs.allSatisfy({
-            FanCtlApplicationLocation.isInstalledApplication($0) &&
-                FileManager.default.isDeletableFile(atPath: $0.path)
-        }) else {
-            showMigrationFailure(L10n.brandMigrationLegacyLocationUnsupported)
-            return false
-        }
-
-        guard confirmCleanup() else {
-            return false
-        }
-
-        let allowedLegacyBundleURLs = Set(existingLegacyBundleURLs)
-        guard await terminateLegacyApplications(
-            allowedBundleURLs: allowedLegacyBundleURLs,
-            currentTeamIdentifier: currentTeamIdentifier
-        ) else {
-            return false
-        }
-
-        guard let cleanupReport = await cleanUpLegacyServices() else {
-            return false
-        }
-        guard await terminateLegacyApplications(
-            allowedBundleURLs: allowedLegacyBundleURLs,
-            currentTeamIdentifier: currentTeamIdentifier
-        ) else {
-            return false
-        }
-        // The previous helper is gone at this point, but an unsequenced
-        // v0.3.0/v0.3.1 request may have completed while its client process
-        // was being terminated. Verify once more after both sides of the old
-        // control path have exited and use the active helper for recovery if
-        // that final barrier finds a manual state.
-        guard await cleanUpLegacyServices(
-            requiresFinalAutomaticVerification: true
-        ) != nil else {
-            return false
-        }
-
-        do {
-            for legacyBundleURL in existingLegacyBundleURLs {
-                guard isTrustedLegacyBundle(
-                    legacyBundleURL,
-                    currentTeamIdentifier: currentTeamIdentifier
-                ) else {
-                    showMigrationFailure(
-                        L10n.brandMigrationIdentityMismatch
-                    )
-                    return false
-                }
-                var resultingURL: NSURL?
-                try FileManager.default.trashItem(
-                    at: legacyBundleURL,
-                    resultingItemURL: &resultingURL
-                )
-            }
-        } catch {
-            showMigrationFailure(error.localizedDescription)
-            return false
-        }
-        guard await terminateLegacyApplications(
-            allowedBundleURLs: allowedLegacyBundleURLs,
-            currentTeamIdentifier: currentTeamIdentifier
-        ) else {
-            return false
-        }
-
-        completePreferenceMigration()
-        guard await refreshLaunchAtLoginRegistrationIfNeeded(
-            legacyLoginItemStatus: cleanupReport.initialLoginItemStatus
-        ) else {
-            return false
-        }
-        rememberCompletion()
-        return true
-    }
-
-    private static func knownLegacyBundleURLs() -> Set<URL> {
-        var urls: Set<URL> = [
-            URL(fileURLWithPath: "/Applications", isDirectory: true)
-                .appendingPathComponent(legacyBundleFilename, isDirectory: true)
-                .standardizedFileURL
-        ]
-        urls.insert(
-            FileManager.default.homeDirectoryForCurrentUser
-                .appendingPathComponent("Applications", isDirectory: true)
-                .appendingPathComponent(legacyBundleFilename, isDirectory: true)
-                .standardizedFileURL
-        )
-        for bundleURL in NSWorkspace.shared.urlsForApplications(
-            withBundleIdentifier: FanCtlHelperConstants.legacyAppBundleIdentifier
-        ) where isLegacyBundle(bundleURL) &&
-            FanCtlApplicationLocation.isInstalledApplication(bundleURL) {
-            urls.insert(
-                bundleURL.resolvingSymlinksInPath().standardizedFileURL
-            )
-        }
-        return urls
-    }
-
-    private static func terminateLegacyApplications(
-        allowedBundleURLs: Set<URL>,
-        currentTeamIdentifier: String
-    ) async -> Bool {
-        let deadline = Date().addingTimeInterval(35)
-
-        while Date() < deadline {
-            let applications = NSRunningApplication.runningApplications(
-                withBundleIdentifier:
-                    FanCtlHelperConstants.legacyAppBundleIdentifier
-            )
-            guard !applications.isEmpty else {
-                return true
-            }
-
-            for application in applications {
-                guard let bundleURL = application.bundleURL else {
-                    showMigrationFailure(
-                        L10n.brandMigrationIdentityMismatch
-                    )
-                    return false
-                }
-                let normalizedURL = bundleURL
-                    .resolvingSymlinksInPath()
-                    .standardizedFileURL
-                guard allowedBundleURLs.contains(normalizedURL),
-                      isTrustedLegacyBundle(
-                          normalizedURL,
-                          currentTeamIdentifier: currentTeamIdentifier
-                      ) else {
-                    showMigrationFailure(
-                        L10n.brandMigrationIdentityMismatch
-                    )
-                    return false
-                }
-                _ = application.terminate()
-            }
-
-            try? await Task.sleep(nanoseconds: 200_000_000)
-        }
-
-        showMigrationFailure(L10n.brandMigrationQuitTimedOut)
-        return false
-    }
-
-    private static func noLegacyApplicationsAreRunning() -> Bool {
-        NSRunningApplication.runningApplications(
-            withBundleIdentifier:
-                FanCtlHelperConstants.legacyAppBundleIdentifier
-        ).isEmpty
-    }
-
-    private static func isLegacyBundle(_ bundleURL: URL) -> Bool {
-        if bundleURL.lastPathComponent == legacyBundleFilename {
-            return true
-        }
-        guard let bundle = Bundle(url: bundleURL),
-              bundle.bundleIdentifier ==
-                  FanCtlHelperConstants.legacyAppBundleIdentifier else {
-            return false
-        }
-        let displayName = bundle.object(
-            forInfoDictionaryKey: "CFBundleDisplayName"
-        ) as? String
-        let executableName = bundle.object(
-            forInfoDictionaryKey: "CFBundleExecutable"
-        ) as? String
-        return displayName == legacyDisplayName ||
-            executableName == legacyExecutableName
-    }
-
-    private static func isTrustedLegacyBundle(
-        _ bundleURL: URL,
-        currentTeamIdentifier: String
-    ) -> Bool {
-        guard isLegacyBundle(bundleURL),
-              Bundle(url: bundleURL)?.bundleIdentifier ==
-                  FanCtlHelperConstants.legacyAppBundleIdentifier,
-              signingTeamIdentifier(for: bundleURL) == currentTeamIdentifier else {
-            return false
-        }
-        return true
-    }
-
-    private static func signingTeamIdentifier(for bundleURL: URL) -> String? {
-        var staticCode: SecStaticCode?
-        guard SecStaticCodeCreateWithPath(
-            bundleURL as CFURL,
-            SecCSFlags(),
-            &staticCode
-        ) == errSecSuccess,
-        let staticCode,
-        SecStaticCodeCheckValidity(staticCode, SecCSFlags(), nil) == errSecSuccess else {
-            return nil
-        }
-
-        var information: CFDictionary?
-        let flags = SecCSFlags(rawValue: kSecCSSigningInformation)
-        guard SecCodeCopySigningInformation(staticCode, flags, &information) == errSecSuccess,
-              let dictionary = information as? [String: Any],
-              let teamIdentifier = dictionary[kSecCodeInfoTeamIdentifier as String] as? String,
-              !teamIdentifier.isEmpty else {
-            return nil
-        }
-        return teamIdentifier
-    }
-
-    private static func refreshLaunchAtLoginRegistrationIfNeeded(
-        legacyLoginItemStatus: FanCtlLegacyServiceStatus
-    ) async -> Bool {
-        let service = SMAppService.mainApp
-        let initialStatus = service.status
-        let shouldRemainEnabled =
-            FanCtlLaunchAtLoginMigrationPlanner.shouldRemainEnabled(
-                persistedMigrationIntent:
-                    LegacyLaunchAtLoginIntentMigration.persistedIntent(
-                        defaults: .standard
-                    ),
-                explicitPreference: UserDefaults.standard.bool(
-                    forKey: FanCtlDefaults.launchAtLoginEnabledKey
-                ),
-                currentRegistrationStatus: legacyStatus(initialStatus),
-                legacyRegistrationStatus: legacyLoginItemStatus
-            )
-
-        guard shouldRemainEnabled else {
-            switch initialStatus {
-            case .enabled, .requiresApproval:
-                do {
-                    try await unregister(service)
-                } catch {
-                    NSLog(
-                        "MenuBar FanControl failed to unregister launch at login: \(error.localizedDescription)"
-                    )
-                    return false
-                }
-            case .notRegistered, .notFound:
-                break
-            @unknown default:
-                break
-            }
-            UserDefaults.standard.set(
-                false,
-                forKey: FanCtlDefaults.launchAtLoginEnabledKey
-            )
-            return true
-        }
-
-        switch initialStatus {
-        case .enabled:
-            UserDefaults.standard.set(
-                true,
-                forKey: FanCtlDefaults.launchAtLoginEnabledKey
-            )
-            return true
-        case .requiresApproval:
-            return await resolveLaunchAtLoginApproval(service)
-        case .notRegistered, .notFound:
-            break
-        @unknown default:
-            break
-        }
-
-        do {
-            try service.register()
-            switch service.status {
-            case .enabled:
-                UserDefaults.standard.set(
-                    true,
-                    forKey: FanCtlDefaults.launchAtLoginEnabledKey
-                )
-                return true
-            case .requiresApproval:
-                return await resolveLaunchAtLoginApproval(service)
-            case .notRegistered, .notFound:
-                return await resolveLaunchAtLoginFailure(
-                    service,
-                    reason: L10n.launchAtLoginRegistrationInactive
-                )
-            @unknown default:
-                return await resolveLaunchAtLoginFailure(
-                    service,
-                    reason: L10n.unknownLaunchAtLoginStatus
-                )
-            }
-        } catch {
-            NSLog(
-                "MenuBar FanControl failed to migrate launch at login: \(error.localizedDescription)"
-            )
-            if service.status == .requiresApproval {
-                return await resolveLaunchAtLoginApproval(service)
-            }
-            return await resolveLaunchAtLoginFailure(
-                service,
-                reason: error.localizedDescription
-            )
-        }
-    }
-
-    private static func resolveLaunchAtLoginApproval(
-        _ service: SMAppService
-    ) async -> Bool {
-        let alert = NSAlert()
-        alert.messageText = L10n.launchAtLoginPromptTitle
-        alert.informativeText =
-            L10n.launchAtLoginMigrationApprovalMessage
-        let openButton = alert.addButton(
-            withTitle: L10n.openSystemSettings
-        )
-        openButton.keyEquivalent = "\r"
-        alert.addButton(withTitle: L10n.continueWithoutAutoLaunch)
-
-        guard runFrontmost(alert) != .alertFirstButtonReturn else {
-            SMAppService.openSystemSettingsLoginItems()
-            return false
-        }
-        return await disableLaunchAtLoginForMigration(service)
-    }
-
-    private static func resolveLaunchAtLoginFailure(
-        _ service: SMAppService,
-        reason: String
-    ) async -> Bool {
-        let alert = NSAlert()
-        alert.messageText = L10n.launchAtLoginPromptTitle
-        alert.informativeText =
-            L10n.launchAtLoginMigrationFailedMessage(reason: reason)
-        let continueButton = alert.addButton(
-            withTitle: L10n.continueWithoutAutoLaunch
-        )
-        continueButton.keyEquivalent = "\r"
-        alert.addButton(withTitle: L10n.quitNewApp)
-
-        guard runFrontmost(alert) == .alertFirstButtonReturn else {
-            return false
-        }
-        return await disableLaunchAtLoginForMigration(service)
-    }
-
-    private static func disableLaunchAtLoginForMigration(
-        _ service: SMAppService
-    ) async -> Bool {
-        switch service.status {
-        case .enabled, .requiresApproval:
-            do {
-                try await unregister(service)
-            } catch {
-                showMigrationFailure(error.localizedDescription)
-                return false
-            }
-        case .notRegistered, .notFound:
-            break
-        @unknown default:
-            showMigrationFailure(
-                L10n.unknownLaunchAtLoginStatus
-            )
-            return false
-        }
-        UserDefaults.standard.set(
-            false,
-            forKey: FanCtlDefaults.launchAtLoginEnabledKey
-        )
-        UserDefaults.standard.set(
-            false,
-            forKey: FanCtlDefaults.legacyLaunchAtLoginIntentKey
-        )
-        return true
-    }
-
-    private static func legacyStatus(
-        _ status: SMAppService.Status
-    ) -> FanCtlLegacyServiceStatus {
-        switch status {
-        case .enabled:
-            .enabled
-        case .requiresApproval:
-            .requiresApproval
-        case .notRegistered, .notFound:
-            .inactive
-        @unknown default:
-            .requiresApproval
-        }
-    }
-
-    private static func unregister(_ service: SMAppService) async throws {
-        try await withCheckedThrowingContinuation {
-            (continuation: CheckedContinuation<Void, Swift.Error>) in
-            service.unregister { error in
-                if let error {
-                    continuation.resume(throwing: error)
-                } else {
-                    continuation.resume()
-                }
-            }
-        }
-    }
-
-    private static func cleanUpLegacyServices(
-        inspectedReport providedInspection:
-            FanCtlLegacyCleanupReport? = nil,
-        requiresFinalAutomaticVerification: Bool = false
-    )
-        async -> FanCtlLegacyCleanupReport? {
-        do {
-            let inspectedReport: FanCtlLegacyCleanupReport
-            if let providedInspection {
-                inspectedReport = providedInspection
-            } else {
-                inspectedReport =
-                    try await FanCtlLegacyServiceCleanupRunner.inspect()
-            }
-            LegacyLaunchAtLoginIntentMigration.reconcile(
-                defaults: .standard,
-                observedLegacyStatus:
-                    inspectedReport.initialLoginItemStatus
-            )
-
-            let cleanupReport =
-                try await FanCtlLegacyServiceCleanupRunner.run(
-                    automaticAlreadyRestored:
-                        requiresFinalAutomaticVerification
-                )
-            var successfulCleanupLoginItemStatus =
-                cleanupReport.initialLoginItemStatus
-            if !cleanupReport.requiresActiveHelperRecovery {
-                LegacyLaunchAtLoginIntentMigration.recordSuccessfulRemoval(
-                    defaults: .standard,
-                    removedRegistrationStatus:
-                        successfulCleanupLoginItemStatus
-                )
-            }
-
-            if cleanupReport.requiresActiveHelperRecovery ||
-                cleanupReport.manualHelperInstallDetected {
-                try await prepareActiveHelperForLegacyCleanup()
-            }
-
-            if cleanupReport.requiresActiveHelperRecovery {
-                _ = try await FanCtlHelperClient.send(
-                    "SET_AUTOMATIC",
-                    timeout: FanCtlHelperClient.automaticFallbackTimeout
-                )
-                let completedReport =
-                    try await FanCtlLegacyServiceCleanupRunner.run(
-                        automaticAlreadyRestored: true
-                    )
-                guard !completedReport.requiresActiveHelperRecovery else {
-                    throw LegacyCleanupRunnerError.cleanupFailed(
-                        "Automatic fan control could not be verified before removing the previous helper."
-                    )
-                }
-                if completedReport.initialLoginItemStatus != .inactive {
-                    successfulCleanupLoginItemStatus =
-                        completedReport.initialLoginItemStatus
-                }
-                LegacyLaunchAtLoginIntentMigration.recordSuccessfulRemoval(
-                    defaults: .standard,
-                    removedRegistrationStatus:
-                        successfulCleanupLoginItemStatus
-                )
-            }
-
-            if cleanupReport.manualHelperInstallDetected {
-                _ = try await FanCtlHelperClient.send(
-                    "REMOVE_LEGACY_MANUAL_HELPER",
-                    timeout: FanCtlHelperClient.fanCommandTimeout
-                )
-            }
-
-            if cleanupReport.requiresActiveHelperRecovery ||
-                cleanupReport.manualHelperInstallDetected {
-                let verificationReport =
-                    try await FanCtlLegacyServiceCleanupRunner.run(
-                        automaticAlreadyRestored: true
-                    )
-                guard !verificationReport.requiresActiveHelperRecovery,
-                      !verificationReport.manualHelperInstallDetected,
-                      verificationReport.initialDaemonStatus == .inactive,
-                      verificationReport.initialLoginItemStatus == .inactive else {
-                    throw LegacyCleanupRunnerError.cleanupFailed(
-                        "A previous helper or background registration is still present."
-                    )
-                }
-            }
-
-            return FanCtlLegacyCleanupReport(
-                initialDaemonStatus:
-                    inspectedReport.initialDaemonStatus,
-                initialLoginItemStatus:
-                    successfulCleanupLoginItemStatus,
-                manualHelperInstallDetected:
-                    cleanupReport.manualHelperInstallDetected,
-                requiresActiveHelperRecovery:
-                    cleanupReport.requiresActiveHelperRecovery
-            )
-        } catch InstallError.requiresApproval {
-            showHelperApprovalRequired()
-            return nil
-        } catch {
-            showMigrationFailure(error.localizedDescription)
-            return nil
-        }
-    }
-
-    private static func prepareActiveHelperForLegacyCleanup() async throws {
-        try await FanCtlHelperInstaller.install()
-        FanCtlHelperClient.invalidateConnection()
-        try await FanCtlHelperClient.waitUntilAvailable(timeout: 10)
-    }
-
-    private static func showHelperApprovalRequired() {
-        let alert = NSAlert()
-        alert.messageText = L10n.helperApprovalPromptTitle
-        alert.informativeText = L10n.helperApprovalPromptMessage
-        let openButton = alert.addButton(withTitle: L10n.openSystemSettings)
-        openButton.keyEquivalent = "\r"
-        alert.addButton(withTitle: L10n.quitNewApp)
-        if runFrontmost(alert) == .alertFirstButtonReturn {
-            SMAppService.openSystemSettingsLoginItems()
-        }
-    }
-
-    private static func completePreferenceMigration() {
-        guard Bundle.main.bundleIdentifier ==
-                FanCtlHelperConstants.appBundleIdentifier else {
-            return
-        }
-        LegacyPreferencesMigration.refreshAndComplete(
-            defaults: .standard,
-            currentBundleIdentifier: Bundle.main.bundleIdentifier,
-            legacyDomain: UserDefaults.standard.persistentDomain(
-                forName: FanCtlHelperConstants.legacyAppBundleIdentifier
-            )
-        )
-        UserDefaults.standard.removePersistentDomain(
-            forName: FanCtlHelperConstants.legacyAppBundleIdentifier
-        )
-    }
-
-    private static func confirmCleanup() -> Bool {
-        let alert = NSAlert()
-        alert.messageText = L10n.brandMigrationTitle
-        alert.informativeText = L10n.brandMigrationMessage
-        let continueButton = alert.addButton(withTitle: L10n.cleanUpAndContinue)
-        continueButton.keyEquivalent = "\r"
-        alert.addButton(withTitle: L10n.quitNewApp)
-        return runFrontmost(alert) == .alertFirstButtonReturn
-    }
-
-    private static func showMigrationFailure(_ reason: String) {
-        showAlert(
-            title: L10n.brandMigrationTitle,
-            message: L10n.brandMigrationFailed(reason: reason)
-        )
-    }
-
-    private static func showAlert(title: String, message: String) {
-        let alert = NSAlert()
-        alert.messageText = title
-        alert.informativeText = message
-        alert.addButton(withTitle: L10n.quitNewApp)
-        _ = runFrontmost(alert)
-    }
-
-    private static func runFrontmost(_ alert: NSAlert) -> NSApplication.ModalResponse {
-        NSApplication.shared.activate(ignoringOtherApps: true)
-        alert.layout()
-        alert.window.level = .floating
-        alert.window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-        centerWindowOnActiveScreen(alert.window)
-        alert.window.orderFrontRegardless()
-        return alert.runModal()
-    }
-
-    private static func rememberCompletion() {
-        UserDefaults.standard.set(completedVersion, forKey: completedVersionKey)
-        LegacyLaunchAtLoginIntentMigration.clear(
-            defaults: .standard
-        )
-    }
-
 }
 
 @MainActor
@@ -1317,7 +269,6 @@ final class FanCtlAppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, 
     private var presetMenuItems: [FanPreset: NSMenuItem] = [:]
     private var errorItem: NSMenuItem?
     private var settingsWindowController: FanCtlSettingsWindowController?
-    private var createPresetWindowController: FanCtlCreatePresetWindowController?
     private var isShowingFanHelperApprovalPrompt = false
     private var isRestoringAutomaticBeforeTermination = false
     private var lidStateObservation: LidStateObservation?
@@ -1329,16 +280,7 @@ final class FanCtlAppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, 
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApplication.shared.setActivationPolicy(.accessory)
-        Task { [weak self] in
-            guard let self else {
-                return
-            }
-            guard await BrandMigration.runIfNeeded() else {
-                NSApplication.shared.terminate(nil)
-                return
-            }
-            startApplication()
-        }
+        startApplication()
     }
 
     private func startApplication() {
@@ -1350,9 +292,10 @@ final class FanCtlAppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, 
             name: .fanCtlLanguageDidChange,
             object: nil
         )
-        installAutomaticFallbackObservers()
+        installSystemStateObservers()
 
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        menu.minimumWidth = 200
         statusItem?.menu = menu
         menu.delegate = self
 
@@ -1370,6 +313,12 @@ final class FanCtlAppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, 
         model.didRequireHelperApproval = { [weak self] in
             self?.promptForFanHelperApprovalIfNeeded()
         }
+        AppUpdates.shared.didChange = { [weak self] in
+            self?.buildMenu()
+            self?.refreshMenu()
+            NotificationCenter.default.post(name: .fanCtlUpdatesDidChange, object: nil)
+        }
+        AppUpdates.shared.start()
         model.prepareHelper()
         refreshMenu()
         DispatchQueue.main.async { [weak self] in
@@ -1377,9 +326,6 @@ final class FanCtlAppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, 
                 return
             }
             self.promptForLaunchAtLoginIfNeeded()
-            if AppPreferences.isUpdateCheckAtLaunchEnabled {
-                self.checkForUpdates(presentsNoUpdate: false)
-            }
         }
     }
 
@@ -1407,7 +353,6 @@ final class FanCtlAppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, 
         stopLidStateMonitoring()
         model?.invalidateTimers()
         NSWorkspace.shared.notificationCenter.removeObserver(self)
-        DistributedNotificationCenter.default().removeObserver(self)
         NotificationCenter.default.removeObserver(self)
     }
 
@@ -1432,7 +377,8 @@ final class FanCtlAppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, 
             title: L10n.settings,
             action: #selector(openSettings),
             keyEquivalent: ",",
-            target: self
+            target: self,
+            hidesAutomaticImage: true
         )
         appMenu.addItem(settingsItem)
         appMenu.addItem(.separator())
@@ -1525,7 +471,7 @@ final class FanCtlAppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, 
             try service.register()
             return true
         } catch {
-            NSLog("MenuBar FanControl failed to register launch at login: \(error.localizedDescription)")
+            NSLog("MFC failed to register launch at login: \(error.localizedDescription)")
             return service.status == .requiresApproval
         }
     }
@@ -1539,7 +485,7 @@ final class FanCtlAppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, 
         do {
             try service.unregister()
         } catch {
-            NSLog("MenuBar FanControl failed to unregister launch at login: \(error.localizedDescription)")
+            NSLog("MFC failed to unregister launch at login: \(error.localizedDescription)")
         }
     }
 
@@ -1553,26 +499,8 @@ final class FanCtlAppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, 
         return alert.runModal()
     }
 
-    private func installAutomaticFallbackObservers() {
+    private func installSystemStateObservers() {
         let workspaceCenter = NSWorkspace.shared.notificationCenter
-        workspaceCenter.addObserver(
-            self,
-            selector: #selector(systemShouldRestoreAutomaticFanMode(_:)),
-            name: NSWorkspace.willSleepNotification,
-            object: nil
-        )
-        workspaceCenter.addObserver(
-            self,
-            selector: #selector(systemShouldRestoreAutomaticFanMode(_:)),
-            name: NSWorkspace.screensDidSleepNotification,
-            object: nil
-        )
-        workspaceCenter.addObserver(
-            self,
-            selector: #selector(systemShouldRestoreAutomaticFanMode(_:)),
-            name: NSWorkspace.sessionDidResignActiveNotification,
-            object: nil
-        )
         workspaceCenter.addObserver(
             self,
             selector: #selector(systemDidWake(_:)),
@@ -1580,29 +508,22 @@ final class FanCtlAppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, 
             object: nil
         )
 
-        let distributedCenter = DistributedNotificationCenter.default()
-        distributedCenter.addObserver(
-            self,
-            selector: #selector(systemShouldRestoreAutomaticFanMode(_:)),
-            name: Notification.Name("com.apple.screenIsLocked"),
-            object: nil
-        )
-        distributedCenter.addObserver(
-            self,
-            selector: #selector(systemShouldRestoreAutomaticFanMode(_:)),
-            name: Notification.Name("com.apple.screensaver.didstart"),
-            object: nil
-        )
-
-        updateLidStateMonitoring()
+        workspaceCenter.addObserver(self, selector: #selector(systemWillSleep(_:)),
+            name: NSWorkspace.willSleepNotification, object: nil)
+        workspaceCenter.addObserver(self, selector: #selector(systemWillPowerOff(_:)),
+            name: NSWorkspace.willPowerOffNotification, object: nil)
     }
 
-    @objc private func systemShouldRestoreAutomaticFanMode(_ notification: Notification) {
-        model.applyAutomaticForSleepOrLidClose()
+    @objc private func systemWillSleep(_ notification: Notification) {
+        Task { _ = try? await FanCtlHelperClient.send("ENTER_SLEEP") }
+    }
+
+    @objc private func systemWillPowerOff(_ notification: Notification) {
+        Task { _ = try? await FanCtlHelperClient.send("SET_AUTOMATIC") }
     }
 
     @objc private func systemDidWake(_ notification: Notification) {
-        restartLidStateObservation()
+        Task { _ = try? await FanCtlHelperClient.send("WAKE") }
         model.refreshControlState()
     }
 
@@ -1715,28 +636,12 @@ final class FanCtlAppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, 
     }
 
     private func handleLidState(_ isLidClosed: Bool) {
-        if isLidClosed {
-            if model.needsLidStateMonitoring {
-                if wasLidClosed {
-                    model.ensureAutomaticWhileLidClosed()
-                } else {
-                    model.applyAutomaticForSleepOrLidClose()
-                }
-            } else {
-                // A low-cost notification remains active even in Automatic mode.
-                // Reconcile once on close so a manual state applied externally is
-                // detected without restoring or probing the helper unnecessarily.
-                model.refreshControlState()
-            }
-        }
         wasLidClosed = isLidClosed
     }
 
     private func buildMenu() {
         menu.removeAllItems()
         presetMenuItems.removeAll()
-        menu.addItem(makeTitleItem())
-        menu.addItem(.separator())
 
         let presetHeader = NSMenuItem(title: L10n.fanPresetsHeader, action: nil, keyEquivalent: "")
         presetHeader.isEnabled = false
@@ -1767,41 +672,26 @@ final class FanCtlAppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, 
         let settingsItem = makePlainShortcutItem(
             title: L10n.settings,
             action: #selector(openSettings),
-            keyEquivalent: ",",
-            target: self
+            keyEquivalent: "",
+            target: self,
+            hidesAutomaticImage: true
         )
         menu.addItem(settingsItem)
-
-        menu.addItem(.separator())
-
-        let moreItem = NSMenuItem(title: L10n.more, action: nil, keyEquivalent: "")
-        let moreMenu = NSMenu(title: L10n.more)
-        let checkForUpdatesItem = NSMenuItem(title: L10n.checkForUpdates, action: #selector(checkForUpdatesFromMenu), keyEquivalent: "")
-        checkForUpdatesItem.target = self
-        moreMenu.addItem(checkForUpdatesItem)
-        moreMenu.addItem(.separator())
-        let githubItem = NSMenuItem(title: L10n.openGitHub, action: #selector(openGitHub), keyEquivalent: "")
-        githubItem.target = self
-        moreMenu.addItem(githubItem)
-        moreItem.submenu = moreMenu
-        menu.addItem(moreItem)
-
-        menu.addItem(.separator())
-
-        let quitItem = makePlainShortcutItem(
-            title: L10n.quitApp,
-            action: #selector(quit),
-            keyEquivalent: "q",
-            target: self
-        )
-        menu.addItem(quitItem)
+        let updates = AppUpdates.shared
+        if updates.availableVersion != nil {
+            let item = NSMenuItem(title: L10n.updateReady, action: #selector(AppUpdates.check), keyEquivalent: "")
+            item.target = updates
+            item.isEnabled = updates.canCheck
+            menu.addItem(item)
+        }
     }
 
     private func makePlainShortcutItem(
         title: String,
         action: Selector,
         keyEquivalent: String,
-        target: AnyObject
+        target: AnyObject,
+        hidesAutomaticImage: Bool = false
     ) -> NSMenuItem {
         let item = NSMenuItem(title: title, action: action, keyEquivalent: keyEquivalent)
         item.target = target
@@ -1811,6 +701,9 @@ final class FanCtlAppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, 
         item.offStateImage = nil
         item.mixedStateImage = nil
         item.indentationLevel = 0
+        if hidesAutomaticImage, item.responds(to: NSSelectorFromString("setPreferredImageVisibility:")) {
+            item.setValue(NSNumber(value: 2), forKey: "preferredImageVisibility")
+        }
         return item
     }
 
@@ -1819,22 +712,6 @@ final class FanCtlAppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, 
         buildMenu()
         refreshMenu()
         settingsWindowController?.refreshLocalizedText()
-        createPresetWindowController?.refreshLocalizedText()
-    }
-
-    private func makeTitleItem() -> NSMenuItem {
-        let item = NSMenuItem()
-        item.isEnabled = false
-
-        let container = NSView(frame: NSRect(x: 0, y: 0, width: 180, height: 26))
-        let label = NSTextField(labelWithString: FanCtlHelperConstants.appName)
-        label.font = .boldSystemFont(ofSize: NSFont.systemFontSize)
-        label.textColor = .labelColor
-        label.frame = NSRect(x: 18, y: 4, width: 144, height: 18)
-        container.addSubview(label)
-        item.view = container
-
-        return item
     }
 
     private func refreshMenu(_ changes: FanCtlMenuBarModel.Change = .all) {
@@ -1854,17 +731,9 @@ final class FanCtlAppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, 
         if changes.contains(.error) {
             if let errorMessage = model.errorMessage {
                 errorItem?.title = errorMessage
-                errorItem?.attributedTitle = NSAttributedString(
-                    string: errorMessage,
-                    attributes: [
-                        .font: NSFont.systemFont(ofSize: 11),
-                        .foregroundColor: NSColor.secondaryLabelColor
-                    ]
-                )
                 errorItem?.isHidden = false
             } else {
                 errorItem?.title = ""
-                errorItem?.attributedTitle = NSAttributedString(string: "")
                 errorItem?.isHidden = true
             }
         }
@@ -1875,10 +744,7 @@ final class FanCtlAppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, 
             return
         }
 
-        let attributes: [NSAttributedString.Key: Any] = [
-            .font: NSFont.monospacedDigitSystemFont(ofSize: NSFont.systemFontSize, weight: .regular)
-        ]
-        button.attributedTitle = NSAttributedString(string: model.menuBarTitle, attributes: attributes)
+        button.title = model.menuBarTitle
     }
 
     @objc private func selectPreset(_ sender: NSMenuItem) {
@@ -1906,18 +772,12 @@ final class FanCtlAppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, 
     }
 
     @objc private func openCreatePreset() {
-        if let settingsWindowController,
-           settingsWindowController.window?.isVisible == true {
-            settingsWindowController.showPresetList()
-            presentAppWindow(settingsWindowController)
-            return
+        if settingsWindowController == nil {
+            settingsWindowController = FanCtlSettingsWindowController(model: model)
+            settingsWindowController?.window?.delegate = self
         }
-
-        if createPresetWindowController == nil {
-            createPresetWindowController = FanCtlCreatePresetWindowController(model: model)
-            createPresetWindowController?.window?.delegate = self
-        }
-        presentAppWindow(createPresetWindowController)
+        settingsWindowController?.showPresetList()
+        presentAppWindow(settingsWindowController)
     }
 
     private func presentAppWindow(_ windowController: NSWindowController?) {
@@ -1934,8 +794,7 @@ final class FanCtlAppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, 
             }
 
             let hasVisibleWindow = [
-                self.settingsWindowController?.window,
-                self.createPresetWindowController?.window
+                self.settingsWindowController?.window
             ].contains { $0?.isVisible == true }
 
             guard !hasVisibleWindow else {
@@ -1946,78 +805,15 @@ final class FanCtlAppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, 
         }
     }
 
-    @objc private func openGitHub() {
-        NSWorkspace.shared.open(AppLinks.githubRepository)
-    }
 
-    @objc private func checkForUpdatesFromMenu() {
-        checkForUpdates(presentsNoUpdate: true)
-    }
-
-    private func checkForUpdates(presentsNoUpdate: Bool) {
-        Task { @MainActor [weak self] in
-            guard let self else {
-                return
-            }
-
-            do {
-                let release = try await UpdateChecker.latestRelease()
-                let latestVersion = AppVersion(release.tagName)
-                let currentVersion = AppVersion.current
-
-                if latestVersion > currentVersion {
-                    self.presentUpdateAvailable(version: latestVersion.rawValue, releaseURL: release.htmlURL ?? AppLinks.githubLatestRelease)
-                } else if presentsNoUpdate {
-                    self.presentNoUpdatesAvailable(version: currentVersion.rawValue)
-                }
-            } catch {
-                if presentsNoUpdate {
-                    self.presentUpdateCheckFailed(reason: error.localizedDescription)
-                }
-            }
-        }
-    }
-
-    private func presentUpdateAvailable(version: String, releaseURL: URL) {
-        let alert = NSAlert()
-        alert.messageText = L10n.updateAvailableTitle
-        alert.informativeText = L10n.updateAvailableMessage(version: version)
-        let openButton = alert.addButton(withTitle: L10n.openGitHubButton)
-        openButton.keyEquivalent = "\r"
-        alert.addButton(withTitle: L10n.later)
-
-        if runFrontmost(alert) == .alertFirstButtonReturn {
-            NSWorkspace.shared.open(releaseURL)
-        }
-    }
-
-    private func presentNoUpdatesAvailable(version: String) {
-        let alert = NSAlert()
-        alert.messageText = L10n.noUpdatesTitle
-        alert.informativeText = L10n.noUpdatesMessage(version: version)
-        alert.addButton(withTitle: L10n.ok)
-        _ = runFrontmost(alert)
-    }
-
-    private func presentUpdateCheckFailed(reason: String) {
-        let alert = NSAlert()
-        alert.alertStyle = .warning
-        alert.messageText = L10n.updateCheckFailedTitle
-        alert.informativeText = L10n.updateCheckFailedMessage(reason: reason)
-        alert.addButton(withTitle: L10n.ok)
-        _ = runFrontmost(alert)
-    }
-
-    @objc private func quit() {
-        NSApplication.shared.terminate(nil)
-    }
 }
 
 private enum FanCtlWindowLayout {
-    static let settingsContentSize = NSSize(width: 450, height: 228)
+    static let settingsContentSize = NSSize(width: 500, height: 236)
     static let settingsMinimumSize = NSSize(width: 420, height: 212)
     static let menuBarDisplaySettingsContentSize = NSSize(width: settingsContentSize.width, height: 98)
     static let menuBarDisplaySettingsMinimumSize = NSSize(width: settingsMinimumSize.width, height: 98)
+    static let aboutSettingsMinimumSize = NSSize(width: settingsMinimumSize.width, height: 160)
     static let presetContentSize = NSSize(width: settingsContentSize.width, height: 220)
     static let presetMinimumSize = NSSize(width: settingsMinimumSize.width, height: 200)
 }
@@ -2032,16 +828,15 @@ final class FanCtlSettingsWindowController: NSWindowController {
     private enum SettingsTab {
         case general
         case menuBarDisplay
+        case about
     }
 
     private let settingsViewController: FanCtlSettingsViewController
     private let presetListViewController: FanCtlPresetListViewController
-    private let settingsToolbar = NSToolbar(identifier: "FanCtlSettingsToolbar")
+    private let settingsToolbar = NSToolbar(identifier: "MFCSettingsToolbar")
     private let settingsFrameSize = FanCtlSettingsWindowController.measuredSettingsFrameSize(for: FanCtlWindowLayout.settingsContentSize)
-    private let menuBarDisplaySettingsFrameSize = FanCtlSettingsWindowController.measuredSettingsFrameSize(for: FanCtlWindowLayout.menuBarDisplaySettingsContentSize)
-    private let presetFrameSize = FanCtlSettingsWindowController.measuredFrameSize(for: FanCtlWindowLayout.presetContentSize)
+    private let presetFrameSize = FanCtlSettingsWindowController.measuredSettingsFrameSize(for: FanCtlWindowLayout.presetContentSize)
     private var displayMode: DisplayMode = .settings
-    private var transitionTask: Task<Void, Never>?
 
     init(model: FanCtlMenuBarModel) {
         settingsViewController = FanCtlSettingsViewController(model: model)
@@ -2076,6 +871,16 @@ final class FanCtlSettingsWindowController: NSWindowController {
         settingsViewController.didSelectMenuBarDisplayTab = { [weak self] in
             self?.showSettingsTab(.menuBarDisplay)
         }
+        settingsViewController.didSelectPresetsTab = { [weak self] in
+            self?.showPresetList()
+        }
+        settingsViewController.didSelectAboutTab = { [weak self] in
+            self?.showSettingsTab(.about)
+        }
+        window.toolbar?.selectedItemIdentifier = FanCtlSettingsViewController.generalToolbarIdentifier
+        let initialFrame = targetFrame(for: settingsFrameSize(for: .general), anchoredTo: window.frame)
+        window.setFrame(initialFrame, display: false)
+        window.center()
     }
 
     func showGeneralTab() {
@@ -2103,7 +908,6 @@ final class FanCtlSettingsWindowController: NSWindowController {
             return
         }
 
-        transitionTask?.cancel()
         let startFrame = window.frame
         let targetFrame = targetFrame(for: frameSize(for: mode), anchoredTo: startFrame)
         guard window.isVisible, displayMode != mode else {
@@ -2112,12 +916,10 @@ final class FanCtlSettingsWindowController: NSWindowController {
             return
         }
 
-        transitionTask = Task { @MainActor [weak self] in
-            self?.apply(mode, fadesIn: false)
-            window.setFrame(startFrame, display: true)
-            window.minSize = self?.minimumSize(for: mode) ?? window.minSize
-            await self?.animateFrame(to: targetFrame, duration: 0.28)
-        }
+        apply(mode, fadesIn: false)
+        window.setFrame(startFrame, display: true)
+        window.minSize = minimumSize(for: mode)
+        animateFrame(to: targetFrame, duration: 0.22)
     }
 
     private func showSettingsTab(_ tab: SettingsTab) {
@@ -2125,9 +927,10 @@ final class FanCtlSettingsWindowController: NSWindowController {
             return
         }
 
-        transitionTask?.cancel()
         let startFrame = window.frame
-        let targetFrame = targetFrame(for: settingsFrameSize(for: tab), anchoredTo: startFrame)
+        if displayMode == .presets {
+            apply(.settings, fadesIn: false)
+        }
         let applyTab = { [weak self] in
             guard let self else {
                 return
@@ -2139,27 +942,29 @@ final class FanCtlSettingsWindowController: NSWindowController {
             case .menuBarDisplay:
                 self.settingsViewController.showMenuBarDisplayTab()
                 window.toolbar?.selectedItemIdentifier = FanCtlSettingsViewController.menuBarDisplayToolbarIdentifier
+            case .about:
+                self.settingsViewController.showAboutTab()
+                window.toolbar?.selectedItemIdentifier = FanCtlSettingsViewController.aboutToolbarIdentifier
             }
             window.title = self.settingsViewController.currentTitle
             window.minSize = self.settingsMinimumSize(for: tab)
         }
 
+        applyTab()
+        window.contentView?.layoutSubtreeIfNeeded()
+        let targetFrame = targetFrame(for: settingsFrameSize(for: tab), anchoredTo: startFrame)
+
         guard window.isVisible, displayMode == .settings else {
-            applyTab()
             window.setFrame(targetFrame, display: true)
             return
         }
 
         guard abs(window.frame.height - targetFrame.height) > 0.5 else {
-            applyTab()
             return
         }
 
-        transitionTask = Task { @MainActor [weak self] in
-            applyTab()
-            window.setFrame(startFrame, display: true)
-            await self?.animateFrame(to: targetFrame, duration: 0.22)
-        }
+        window.setFrame(startFrame, display: true)
+        animateFrame(to: targetFrame, duration: 0.22)
     }
 
     private func apply(_ mode: DisplayMode, fadesIn: Bool) {
@@ -2179,9 +984,9 @@ final class FanCtlSettingsWindowController: NSWindowController {
             window.title = L10n.general
         case .presets:
             window.minSize = FanCtlWindowLayout.presetMinimumSize
-            window.toolbar = nil
             window.titlebarSeparatorStyle = .line
             window.contentViewController = presetListViewController
+            window.toolbar?.selectedItemIdentifier = FanCtlSettingsViewController.presetsToolbarIdentifier
             window.title = L10n.presets
         }
 
@@ -2200,19 +1005,26 @@ final class FanCtlSettingsWindowController: NSWindowController {
     private func frameSize(for mode: DisplayMode) -> NSSize {
         switch mode {
         case .settings:
-            settingsFrameSize
+            settingsFrameSize(for: .general)
         case .presets:
             presetFrameSize
         }
     }
 
     private func settingsFrameSize(for tab: SettingsTab) -> NSSize {
+        guard let window else { return settingsFrameSize }
+        let contentHeight: CGFloat
         switch tab {
         case .general:
-            settingsFrameSize
+            contentHeight = FanCtlWindowLayout.settingsContentSize.height
         case .menuBarDisplay:
-            menuBarDisplaySettingsFrameSize
+            contentHeight = FanCtlWindowLayout.menuBarDisplaySettingsContentSize.height
+        case .about:
+            contentHeight = settingsViewController.aboutContentHeight
         }
+        let layout = window.contentLayoutRect
+        return NSSize(width: FanCtlWindowLayout.settingsContentSize.width + max(0, window.frame.width - layout.width),
+            height: contentHeight + max(0, window.frame.height - layout.height))
     }
 
     private func minimumSize(for mode: DisplayMode) -> NSSize {
@@ -2230,6 +1042,8 @@ final class FanCtlSettingsWindowController: NSWindowController {
             FanCtlWindowLayout.settingsMinimumSize
         case .menuBarDisplay:
             FanCtlWindowLayout.menuBarDisplaySettingsMinimumSize
+        case .about:
+            FanCtlWindowLayout.aboutSettingsMinimumSize
         }
     }
 
@@ -2242,51 +1056,19 @@ final class FanCtlSettingsWindowController: NSWindowController {
         )
     }
 
-    private func animateFrame(to targetFrame: NSRect, duration: TimeInterval) async {
-        guard let window else {
+    private func animateFrame(to targetFrame: NSRect, duration: TimeInterval) {
+        guard let window else { return }
+        guard !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
+            window.setFrame(targetFrame, display: true)
             return
         }
-
-        let startFrame = window.frame
-        let frameInterval: UInt64 = 16_000_000
-        let steps = max(1, Int(duration / 0.016))
-
-        for step in 1...steps {
-            guard !Task.isCancelled else {
-                return
-            }
-
-            let progress = Double(step) / Double(steps)
-            let easedProgress = progress * progress * (3 - 2 * progress)
-            let nextFrame = interpolateFrame(from: startFrame, to: targetFrame, progress: easedProgress)
-            window.setFrame(nextFrame, display: true)
-            try? await Task.sleep(nanoseconds: frameInterval)
+        window.contentView?.alphaValue = 0.75
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = duration
+            context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+            window.animator().setFrame(targetFrame, display: true)
+            window.contentView?.animator().alphaValue = 1
         }
-
-        window.setFrame(targetFrame, display: true)
-    }
-
-    private func interpolateFrame(from startFrame: NSRect, to targetFrame: NSRect, progress: Double) -> NSRect {
-        let value = { (start: CGFloat, end: CGFloat) -> CGFloat in
-            start + ((end - start) * CGFloat(progress))
-        }
-        return NSRect(
-            x: value(startFrame.minX, targetFrame.minX),
-            y: value(startFrame.minY, targetFrame.minY),
-            width: value(startFrame.width, targetFrame.width),
-            height: value(startFrame.height, targetFrame.height)
-        )
-    }
-
-    private static func measuredFrameSize(for contentSize: NSSize) -> NSSize {
-        let window = NSWindow(
-            contentRect: NSRect(origin: .zero, size: contentSize),
-            styleMask: [.titled, .closable, .miniaturizable],
-            backing: .buffered,
-            defer: true
-        )
-        window.titlebarSeparatorStyle = .line
-        return window.frame.size
     }
 
     private static func measuredSettingsFrameSize(for contentSize: NSSize) -> NSSize {
@@ -2299,46 +1081,11 @@ final class FanCtlSettingsWindowController: NSWindowController {
         window.toolbarStyle = .preference
         window.titlebarSeparatorStyle = .line
 
-        let toolbar = NSToolbar(identifier: "FanCtlSettingsToolbarSizing")
+        let toolbar = NSToolbar(identifier: "MFCSettingsToolbarSizing")
         toolbar.displayMode = .iconAndLabel
         toolbar.allowsUserCustomization = false
         window.toolbar = toolbar
         return window.frame.size
-    }
-
-    @available(*, unavailable)
-    required init?(coder: NSCoder) {
-        fatalError("init(coder:) has not been implemented")
-    }
-}
-
-@MainActor
-final class FanCtlCreatePresetWindowController: NSWindowController {
-    private let presetListViewController: FanCtlPresetListViewController
-
-    init(model: FanCtlMenuBarModel) {
-        presetListViewController = FanCtlPresetListViewController(model: model)
-
-        let window = NSWindow(
-            contentRect: NSRect(origin: .zero, size: FanCtlWindowLayout.presetContentSize),
-            styleMask: [.titled, .closable, .miniaturizable],
-            backing: .buffered,
-            defer: false
-        )
-        window.contentViewController = presetListViewController
-        window.title = L10n.presets
-        window.backgroundColor = .windowBackgroundColor
-        window.minSize = FanCtlWindowLayout.presetMinimumSize
-        window.isReleasedWhenClosed = false
-        window.tabbingMode = .disallowed
-        window.center()
-
-        super.init(window: window)
-    }
-
-    func refreshLocalizedText() {
-        window?.title = L10n.presets
-        presetListViewController.refreshLocalizedText()
     }
 
     @available(*, unavailable)
@@ -3141,15 +1888,25 @@ private final class PresetFooterView: NSView {
 private final class FanCtlSettingsViewController: NSViewController, NSToolbarDelegate, NSTextFieldDelegate {
     fileprivate static let generalToolbarIdentifier = NSToolbarItem.Identifier("general")
     fileprivate static let menuBarDisplayToolbarIdentifier = NSToolbarItem.Identifier("menuBarDisplay")
+    fileprivate static let presetsToolbarIdentifier = NSToolbarItem.Identifier("presets")
+    fileprivate static let aboutToolbarIdentifier = NSToolbarItem.Identifier("about")
 
     private enum SettingsTab {
         case general
         case menuBarDisplay
+        case about
     }
 
     private let model: FanCtlMenuBarModel
     private let generalContentView = NSView()
     private let menuBarDisplayContentView = NSView()
+    private let aboutContentView = NSView()
+    private let aboutVersionLabel = NSTextField(labelWithString: "")
+    private let aboutUpdateStatusLabel = NSTextField(labelWithString: "")
+    private lazy var aboutUpdateButton = NSButton(title: "", target: self, action: #selector(checkForUpdatesFromAbout))
+    private lazy var aboutGitHubButton = NSButton(title: "GitHub", target: self, action: #selector(openGitHubFromAbout))
+    private lazy var aboutIssueButton = NSButton(title: "", target: self, action: #selector(openIssuesFromAbout))
+    private var aboutStack: NSStackView?
     private let launchAtLoginSectionLabel = NSTextField(labelWithString: L10n.launchAtLoginSection)
     private let launchAtLoginRow = SettingsRowView()
     private let launchAtLoginLabel = NSTextField(labelWithString: L10n.launchAtLoginSetting)
@@ -3169,6 +1926,8 @@ private final class FanCtlSettingsViewController: NSViewController, NSToolbarDel
     private var selectedTab: SettingsTab = .general
     fileprivate var didSelectGeneralTab: (() -> Void)?
     fileprivate var didSelectMenuBarDisplayTab: (() -> Void)?
+    fileprivate var didSelectPresetsTab: (() -> Void)?
+    fileprivate var didSelectAboutTab: (() -> Void)?
 
     init(model: FanCtlMenuBarModel) {
         self.model = model
@@ -3188,6 +1947,7 @@ private final class FanCtlSettingsViewController: NSViewController, NSToolbarDel
         super.viewDidLoad()
         setupContent()
         refreshLaunchAtLoginState()
+        NotificationCenter.default.addObserver(self, selector: #selector(refreshAboutText), name: .fanCtlUpdatesDidChange, object: nil)
         refreshUpdateCheckState()
         refreshMenuBarFormat()
         showGeneralSettings()
@@ -3207,7 +1967,14 @@ private final class FanCtlSettingsViewController: NSViewController, NSToolbarDel
             L10n.general
         case .menuBarDisplay:
             L10n.menuBarDisplay
+        case .about:
+            L10n.about
         }
+    }
+
+    fileprivate var aboutContentHeight: CGFloat {
+        _ = view
+        return (aboutStack?.fittingSize.height ?? 166) + 32
     }
 
     fileprivate func refreshLocalizedText(toolbar: NSToolbar?) {
@@ -3220,6 +1987,7 @@ private final class FanCtlSettingsViewController: NSViewController, NSToolbarDel
         menuBarFormatLabel.stringValue = L10n.format
         updateMenuBarFormatLabelWidth()
         menuBarFormatField.placeholderString = FanCtlMenuBarModel.defaultMenuBarTitleFormat
+        refreshAboutText()
         reloadLanguagePopUpButton()
         refreshToolbarItems(toolbar)
         view.window?.title = currentTitle
@@ -3228,8 +1996,10 @@ private final class FanCtlSettingsViewController: NSViewController, NSToolbarDel
     private func setupContent() {
         generalContentView.translatesAutoresizingMaskIntoConstraints = false
         menuBarDisplayContentView.translatesAutoresizingMaskIntoConstraints = false
+        aboutContentView.translatesAutoresizingMaskIntoConstraints = false
         view.addSubview(generalContentView)
         view.addSubview(menuBarDisplayContentView)
+        view.addSubview(aboutContentView)
 
         NSLayoutConstraint.activate([
             generalContentView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
@@ -3240,11 +2010,17 @@ private final class FanCtlSettingsViewController: NSViewController, NSToolbarDel
             menuBarDisplayContentView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             menuBarDisplayContentView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
             menuBarDisplayContentView.topAnchor.constraint(equalTo: view.topAnchor),
-            menuBarDisplayContentView.bottomAnchor.constraint(equalTo: view.bottomAnchor)
+            menuBarDisplayContentView.bottomAnchor.constraint(equalTo: view.bottomAnchor),
+
+            aboutContentView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+            aboutContentView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+            aboutContentView.topAnchor.constraint(equalTo: view.topAnchor),
+            aboutContentView.bottomAnchor.constraint(equalTo: view.bottomAnchor)
         ])
 
         setupGeneralContent()
         setupMenuBarDisplayContent()
+        setupAboutContent()
     }
 
     private func setupGeneralContent() {
@@ -3321,7 +2097,7 @@ private final class FanCtlSettingsViewController: NSViewController, NSToolbarDel
 
             updateCheckRow.leadingAnchor.constraint(equalTo: generalContentView.leadingAnchor, constant: 22),
             updateCheckRow.trailingAnchor.constraint(equalTo: generalContentView.trailingAnchor, constant: -22),
-            updateCheckRow.topAnchor.constraint(equalTo: launchAtLoginRow.bottomAnchor, constant: 8),
+            updateCheckRow.topAnchor.constraint(equalTo: launchAtLoginRow.bottomAnchor, constant: 12),
             updateCheckRow.heightAnchor.constraint(equalToConstant: 38),
 
             updateCheckLabel.leadingAnchor.constraint(equalTo: updateCheckRow.leadingAnchor, constant: 12),
@@ -3332,7 +2108,7 @@ private final class FanCtlSettingsViewController: NSViewController, NSToolbarDel
             updateCheckSwitch.centerYAnchor.constraint(equalTo: updateCheckRow.centerYAnchor),
 
             languageSectionLabel.leadingAnchor.constraint(equalTo: generalContentView.leadingAnchor, constant: 22),
-            languageSectionLabel.topAnchor.constraint(equalTo: updateCheckRow.bottomAnchor, constant: 18),
+            languageSectionLabel.topAnchor.constraint(equalTo: updateCheckRow.bottomAnchor, constant: 22),
 
             languageRow.leadingAnchor.constraint(equalTo: generalContentView.leadingAnchor, constant: 22),
             languageRow.trailingAnchor.constraint(equalTo: generalContentView.trailingAnchor, constant: -22),
@@ -3347,6 +2123,73 @@ private final class FanCtlSettingsViewController: NSViewController, NSToolbarDel
             languagePopUpButton.centerYAnchor.constraint(equalTo: languageRow.centerYAnchor),
             languagePopUpButton.widthAnchor.constraint(equalToConstant: 122)
         ])
+    }
+
+    private func setupAboutContent() {
+        let icon = NSImageView()
+        icon.image = NSApplication.shared.applicationIconImage
+        icon.imageScaling = .scaleProportionallyUpOrDown
+        icon.translatesAutoresizingMaskIntoConstraints = false
+        icon.widthAnchor.constraint(equalToConstant: 40).isActive = true
+        icon.heightAnchor.constraint(equalToConstant: 40).isActive = true
+
+        let title = NSTextField(labelWithString: FanCtlHelperConstants.appName)
+        title.font = .systemFont(ofSize: 22, weight: .semibold)
+        aboutVersionLabel.font = .systemFont(ofSize: 11)
+        aboutVersionLabel.textColor = .secondaryLabelColor
+        aboutUpdateStatusLabel.font = .systemFont(ofSize: 11)
+        aboutUpdateStatusLabel.textColor = .secondaryLabelColor
+        aboutUpdateStatusLabel.heightAnchor.constraint(equalToConstant: 16).isActive = true
+
+        for button in [aboutUpdateButton, aboutGitHubButton, aboutIssueButton] {
+            button.bezelStyle = .rounded
+            button.controlSize = .small
+            button.font = .systemFont(ofSize: 12)
+        }
+        let links = NSStackView(views: [aboutGitHubButton, aboutIssueButton])
+        links.orientation = .horizontal
+        links.spacing = 8
+        let stack = NSStackView(views: [icon, title, aboutVersionLabel, aboutUpdateStatusLabel, aboutUpdateButton, links])
+        stack.orientation = .vertical
+        stack.alignment = .centerX
+        stack.spacing = 12
+        stack.setCustomSpacing(8, after: icon)
+        stack.setCustomSpacing(6, after: title)
+        stack.setCustomSpacing(0, after: aboutVersionLabel)
+        stack.setCustomSpacing(8, after: aboutUpdateStatusLabel)
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        aboutStack = stack
+        aboutContentView.addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.centerXAnchor.constraint(equalTo: aboutContentView.centerXAnchor),
+            stack.topAnchor.constraint(equalTo: aboutContentView.topAnchor, constant: 16),
+            stack.leadingAnchor.constraint(equalTo: aboutContentView.leadingAnchor, constant: 22),
+            stack.trailingAnchor.constraint(equalTo: aboutContentView.trailingAnchor, constant: -22)
+        ])
+        refreshAboutText()
+    }
+
+    @objc private func refreshAboutText() {
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.0.0"
+        let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "0"
+        aboutVersionLabel.stringValue = L10n.versionAndBuild(version, build)
+        aboutIssueButton.title = L10n.reportIssue
+        let updates = AppUpdates.shared
+        aboutUpdateButton.isEnabled = updates.canCheck
+        aboutUpdateButton.title = updates.availableVersion == nil ? L10n.checkForUpdates : L10n.updateReady
+        aboutUpdateStatusLabel.stringValue = updates.startupError ?? updates.availableVersion.map(L10n.updateVersionAvailable) ?? ""
+    }
+
+    @objc private func checkForUpdatesFromAbout() {
+        AppUpdates.shared.check()
+    }
+
+    @objc private func openGitHubFromAbout() {
+        NSWorkspace.shared.open(AppLinks.githubRepository)
+    }
+
+    @objc private func openIssuesFromAbout() {
+        NSWorkspace.shared.open(AppLinks.githubRepository.appendingPathComponent("issues"))
     }
 
     private func setupMenuBarDisplayContent() {
@@ -3411,7 +2254,7 @@ private final class FanCtlSettingsViewController: NSViewController, NSToolbarDel
     }
 
     private func refreshUpdateCheckState() {
-        updateCheckSwitch.state = AppPreferences.isUpdateCheckAtLaunchEnabled ? .on : .off
+        updateCheckSwitch.state = AppUpdates.shared.automaticallyChecks ? .on : .off
     }
 
     private func reloadLanguagePopUpButton() {
@@ -3474,14 +2317,14 @@ private final class FanCtlSettingsViewController: NSViewController, NSToolbarDel
             }
             UserDefaults.standard.set(shouldEnable, forKey: FanCtlDefaults.launchAtLoginEnabledKey)
         } catch {
-            NSLog("MenuBar FanControl failed to update launch at login: \(error.localizedDescription)")
+            NSLog("MFC failed to update launch at login: \(error.localizedDescription)")
             UserDefaults.standard.set(previousValue, forKey: FanCtlDefaults.launchAtLoginEnabledKey)
             sender.state = previousValue ? .on : .off
         }
     }
 
     @objc private func toggleUpdateCheckAtLaunch(_ sender: NSSwitch) {
-        AppPreferences.setUpdateCheckAtLaunchEnabled(sender.state == .on)
+        AppUpdates.shared.automaticallyChecks = sender.state == .on
     }
 
     private func refreshMenuBarFormat() {
@@ -3516,15 +2359,15 @@ private final class FanCtlSettingsViewController: NSViewController, NSToolbarDel
     }
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [Self.generalToolbarIdentifier, Self.menuBarDisplayToolbarIdentifier]
+        [Self.generalToolbarIdentifier, Self.menuBarDisplayToolbarIdentifier, Self.presetsToolbarIdentifier, Self.aboutToolbarIdentifier]
     }
 
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [Self.generalToolbarIdentifier, Self.menuBarDisplayToolbarIdentifier]
+        [Self.generalToolbarIdentifier, Self.menuBarDisplayToolbarIdentifier, Self.presetsToolbarIdentifier, Self.aboutToolbarIdentifier]
     }
 
     func toolbarSelectableItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [Self.generalToolbarIdentifier, Self.menuBarDisplayToolbarIdentifier]
+        [Self.generalToolbarIdentifier, Self.menuBarDisplayToolbarIdentifier, Self.presetsToolbarIdentifier, Self.aboutToolbarIdentifier]
     }
 
     func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier itemIdentifier: NSToolbarItem.Identifier, willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
@@ -3544,6 +2387,20 @@ private final class FanCtlSettingsViewController: NSViewController, NSToolbarDel
                 label: L10n.menuBarDisplay,
                 symbolName: "menubar.rectangle",
                 action: #selector(selectMenuBarDisplayToolbarItem(_:))
+            )
+        case Self.presetsToolbarIdentifier:
+            return makeToolbarItem(
+                identifier: itemIdentifier,
+                label: L10n.presets,
+                symbolName: "slider.horizontal.3",
+                action: #selector(selectPresetsToolbarItem(_:))
+            )
+        case Self.aboutToolbarIdentifier:
+            return makeToolbarItem(
+                identifier: itemIdentifier,
+                label: L10n.about,
+                symbolName: "info.circle",
+                action: #selector(selectAboutToolbarItem(_:))
             )
         default:
             return nil
@@ -3570,6 +2427,10 @@ private final class FanCtlSettingsViewController: NSViewController, NSToolbarDel
                 updateToolbarItem(item, label: L10n.general, symbolName: "gearshape")
             case Self.menuBarDisplayToolbarIdentifier:
                 updateToolbarItem(item, label: L10n.menuBarDisplay, symbolName: "menubar.rectangle")
+            case Self.presetsToolbarIdentifier:
+                updateToolbarItem(item, label: L10n.presets, symbolName: "slider.horizontal.3")
+            case Self.aboutToolbarIdentifier:
+                updateToolbarItem(item, label: L10n.about, symbolName: "info.circle")
             default:
                 continue
             }
@@ -3606,6 +2467,20 @@ private final class FanCtlSettingsViewController: NSViewController, NSToolbarDel
         }
     }
 
+    @objc private func selectAboutToolbarItem(_ sender: NSToolbarItem) {
+        sender.toolbar?.selectedItemIdentifier = Self.aboutToolbarIdentifier
+        if let didSelectAboutTab {
+            didSelectAboutTab()
+        } else {
+            showAboutSettings()
+        }
+    }
+
+    @objc private func selectPresetsToolbarItem(_ sender: NSToolbarItem) {
+        sender.toolbar?.selectedItemIdentifier = Self.presetsToolbarIdentifier
+        didSelectPresetsTab?()
+    }
+
     func showGeneralTab() {
         showGeneralSettings()
     }
@@ -3614,10 +2489,15 @@ private final class FanCtlSettingsViewController: NSViewController, NSToolbarDel
         showMenuBarDisplaySettings()
     }
 
+    func showAboutTab() {
+        showAboutSettings()
+    }
+
     private func showGeneralSettings() {
         selectedTab = .general
         generalContentView.isHidden = false
         menuBarDisplayContentView.isHidden = true
+        aboutContentView.isHidden = true
         view.window?.title = currentTitle
     }
 
@@ -3625,6 +2505,16 @@ private final class FanCtlSettingsViewController: NSViewController, NSToolbarDel
         selectedTab = .menuBarDisplay
         generalContentView.isHidden = true
         menuBarDisplayContentView.isHidden = false
+        aboutContentView.isHidden = true
+        view.window?.title = currentTitle
+    }
+
+    private func showAboutSettings() {
+        selectedTab = .about
+        generalContentView.isHidden = true
+        menuBarDisplayContentView.isHidden = true
+        aboutContentView.isHidden = false
+        refreshAboutText()
         view.window?.title = currentTitle
     }
 }
@@ -3694,8 +2584,6 @@ private actor SensorSampler {
             return snapshot
         } catch {
             if smcConnectionRecoveryDisposition(for: error) == .reopenConnection {
-                // IOKit connections can become stale across sleep or a service restart.
-                // Data-shape and firmware errors retain the connection to avoid churn.
                 self.reader = nil
                 cadence.invalidateControlState()
             }
@@ -3814,6 +2702,7 @@ final class FanCtlMenuBarModel: NSObject {
     private let refreshInterval: TimeInterval = 2
     private static let maximumStaleTemperatureAge: TimeInterval = 30
     private static let userPresetsKey = FanCtlDefaults.userPresetsKey
+    private static let activeProfileKey = "activeFanProfile"
     private static let absoluteUserRPMRange =
         FanCtlHelperConstants.minimumRPM...FanCtlHelperConstants.maximumEncodedRPM
     private var lastValidGPUTemperature: Int?
@@ -3827,8 +2716,6 @@ final class FanCtlMenuBarModel: NSObject {
     private var helperPreparationTask: Task<Void, Never>?
     private var controlTask: Task<Void, Never>?
     private var safetyRecoveryTask: Task<Void, Never>?
-    private var manualLeaseRenewalTask: Task<Void, Never>?
-    private var manualLeaseTimer: Timer?
     private var manualControlActivity: (any NSObjectProtocol)?
     private var controlGeneration = 0
     private var deferredPreset: FanPreset?
@@ -3845,8 +2732,6 @@ final class FanCtlMenuBarModel: NSObject {
     private var helperProbeFailureCount = 0
     private var nextHelperProbeDate: Date?
     private var nextHelperApprovalStatusCheckDate: Date?
-    private var manualLeaseFailureCount = 0
-    private var manualLeaseRenewalGeneration = 0
     private var automaticRecoveryNoticePending = false
     private var observedFanNeedsSafetyMonitoring = false {
         didSet {
@@ -3863,15 +2748,7 @@ final class FanCtlMenuBarModel: NSObject {
     private var changeNotificationScheduled = false
     private var isInvalidated = false
 
-    var needsLidStateMonitoring: Bool {
-        if let pendingPreset, pendingPreset != .automatic {
-            return true
-        }
-        if let selectedPreset, selectedPreset != .automatic {
-            return true
-        }
-        return observedFanNeedsSafetyMonitoring
-    }
+    var needsLidStateMonitoring: Bool { false }
 
     var presetEntries: [FanPresetEntry] {
         [
@@ -3931,9 +2808,9 @@ final class FanCtlMenuBarModel: NSObject {
 
     static func checkedPreset(
         selectedPreset: FanPreset?,
-        pendingPreset _: FanPreset?
+        pendingPreset: FanPreset?
     ) -> FanPreset? {
-        selectedPreset
+        pendingPreset ?? selectedPreset
     }
 
     var validUserRPMRange: ClosedRange<Int> {
@@ -3984,7 +2861,6 @@ final class FanCtlMenuBarModel: NSObject {
         )
         timer?.tolerance = 0.4
         RunLoop.main.add(timer!, forMode: .common)
-        refreshHelperState()
     }
 
     func invalidateTimers() {
@@ -4057,7 +2933,6 @@ final class FanCtlMenuBarModel: NSObject {
                     }
                 }
             } catch is CancellationError {
-                // App shutdown or a superseded refresh.
             } catch {
                 guard let self else {
                     return
@@ -4130,6 +3005,13 @@ final class FanCtlMenuBarModel: NSObject {
             !hasInvalidationTask
     }
 
+    static func hasSelectedManualIntent(_ selectedPreset: FanPreset?) -> Bool {
+        guard let selectedPreset else {
+            return false
+        }
+        return selectedPreset != .automatic
+    }
+
     func applyPresetSelection(_ preset: FanPreset) {
         if let pendingPreset {
             guard preset == .automatic, pendingPreset != .automatic else {
@@ -4142,7 +3024,7 @@ final class FanCtlMenuBarModel: NSObject {
         applyPreset(preset)
     }
 
-    func applyAutomaticForSleepOrLidClose() {
+    func applyAutomaticForLidClose() {
         safetyRecoveryPending = true
         startSafetyRecoveryIfNeeded()
     }
@@ -4151,7 +3033,7 @@ final class FanCtlMenuBarModel: NSObject {
         guard safetyRecoveryPending || selectedPreset != .automatic || pendingPreset != nil else {
             return
         }
-        applyAutomaticForSleepOrLidClose()
+        applyAutomaticForLidClose()
     }
 
     func restoreAutomaticForAppTermination() async {
@@ -4198,11 +3080,10 @@ final class FanCtlMenuBarModel: NSObject {
                 setNotice(nil, source: .helper)
                 setNotice(nil, source: .permission)
                 selectedPreset = .automatic
-                manualLeaseFailureCount = 0
             }
             succeeded = true
         } catch {
-            NSLog("MenuBar FanControl failed to restore automatic fan mode for \(reason): \(error.localizedDescription)")
+            NSLog("MFC failed to restore automatic fan mode for \(reason): \(error.localizedDescription)")
             if showsFailure, expectedGeneration == controlGeneration, !Task.isCancelled {
                 setNotice(error.localizedDescription, source: .control)
                 selectedPreset = nil
@@ -4211,8 +3092,6 @@ final class FanCtlMenuBarModel: NSObject {
         }
 
         if refreshesSensors {
-            // The helper may have changed SMC state even when the reply reports
-            // failure or the local Task was cancelled after sending.
             refreshControlState()
         }
         return succeeded
@@ -4256,9 +3135,6 @@ final class FanCtlMenuBarModel: NSObject {
             selectedPreset = nil
             applyPreset(.automatic)
         } else if wasSelected {
-            // A different verified transition is already in flight. Do not
-            // cancel the user's newer choice merely because the old preset was
-            // removed from Settings.
             selectedPreset = nil
         }
     }
@@ -4475,15 +3351,9 @@ final class FanCtlMenuBarModel: NSObject {
                 deferredPreset = nil
             }
         case .deferLatest:
-                // Settings edits can arrive while a helper mutation is already
-                // in flight. Keep only the latest desired preset instead of
-                // queuing every intermediate RPM behind an uncancellable XPC.
                 deferredPreset = preset
                 return
         case .ignore:
-            // An explicit Automatic transition is authoritative. Settings
-            // edits still persist their values, but cannot queue a return to
-            // manual mode behind that safety request.
             return
         }
         if pendingPreset == nil {
@@ -4497,14 +3367,12 @@ final class FanCtlMenuBarModel: NSObject {
         if let selectedPreset, selectedPreset != .automatic {
             startManualControlMaintenance()
         }
-        // Keep the current manual lease alive until Automatic is actually
-        // verified. If the command fails, the checked preset still describes
-        // the state we are maintaining.
-        cancelManualLeaseRenewal()
         controlGeneration += 1
         let generation = controlGeneration
         let mutationSequence = FanCtlHelperClient.nextMutationSequence()
         pendingPreset = preset
+        selectedPreset = preset
+        UserDefaults.standard.set(preset.menuIdentifier, forKey: Self.activeProfileKey)
         controlTask?.cancel()
         setNotice(nil, source: .control)
         setNotice(nil, source: .lease)
@@ -4522,8 +3390,6 @@ final class FanCtlMenuBarModel: NSObject {
                     controlTask = nil
                 }
                 if didAttemptMutation {
-                    // A stale local generation does not cancel a mutation that
-                    // was already delivered to the privileged helper.
                     refreshControlState()
                 }
                 if shouldApplyDeferredPreset {
@@ -4547,9 +3413,7 @@ final class FanCtlMenuBarModel: NSObject {
                 setNotice(nil, source: .control)
                 selectedPreset = preset
                 pendingPreset = nil
-                manualLeaseFailureCount = 0
             } catch is CancellationError {
-                // A newer preset or a safety fallback superseded this request.
             } catch InstallError.requiresApproval {
                 guard generation == controlGeneration else {
                     return
@@ -4562,7 +3426,7 @@ final class FanCtlMenuBarModel: NSObject {
                 if shouldPrompt {
                     didRequireHelperApproval?()
                 }
-                NSLog("MenuBar FanControl fan helper requires approval")
+                NSLog("MFC fan helper requires approval")
             } catch {
                 guard generation == controlGeneration else {
                     return
@@ -4571,21 +3435,10 @@ final class FanCtlMenuBarModel: NSObject {
                     setNotice(nil, source: .control)
                     helperState = .unavailable
                     setNotice(error.localizedDescription, source: .helper)
-                } else if case FanCtlHelperClient.Error.rejected(let code, _) = error,
-                          code == "fan_control_failed",
-                          preset != .automatic {
-                    selectedPreset = .automatic
-                    setNotice(L10n.fanPresetFailedAndRestoredAutomatic, source: .control)
-                } else if case FanCtlHelperClient.Error.rejected(let code, _) = error,
-                          code == "automatic_recovery_failed" ||
-                              (code == "fan_control_failed" && preset == .automatic) {
-                    selectedPreset = nil
-                    automaticRecoveryNoticePending = true
-                    setNotice(L10n.automaticRecoveryInProgress, source: .control)
                 } else {
                     setNotice(error.localizedDescription, source: .control)
                 }
-                NSLog("MenuBar FanControl failed to apply fan preset: \(error.localizedDescription)")
+                NSLog("MFC failed to apply fan preset: \(error.localizedDescription)")
             }
 
         }
@@ -4618,49 +3471,20 @@ final class FanCtlMenuBarModel: NSObject {
         applyPreset(deferredPreset)
     }
 
-    @objc private func manualLeaseTimerDidFire() {
-        renewManualLeaseIfNeeded()
-    }
-
     private func startManualControlMaintenance() {
         if manualControlActivity == nil {
             manualControlActivity = ProcessInfo.processInfo.beginActivity(
                 options: .userInitiatedAllowingIdleSystemSleep,
-                reason: "Maintain the user-selected manual fan mode"
+                reason: "Run the selected fan profile in the application worker"
             )
         }
-
-        guard manualLeaseTimer == nil else {
-            return
-        }
-
-        let timer = Timer(
-            timeInterval: FanCtlHelperConstants.manualControlHeartbeatInterval,
-            target: self,
-            selector: #selector(manualLeaseTimerDidFire),
-            userInfo: nil,
-            repeats: true
-        )
-        timer.tolerance = min(0.5, FanCtlHelperConstants.manualControlHeartbeatInterval / 10)
-        manualLeaseTimer = timer
-        RunLoop.main.add(timer, forMode: .common)
     }
 
     private func stopManualControlMaintenance() {
-        manualLeaseTimer?.invalidate()
-        manualLeaseTimer = nil
-        cancelManualLeaseRenewal()
-
         if let manualControlActivity {
             ProcessInfo.processInfo.endActivity(manualControlActivity)
             self.manualControlActivity = nil
         }
-    }
-
-    private func cancelManualLeaseRenewal() {
-        manualLeaseRenewalGeneration &+= 1
-        manualLeaseRenewalTask?.cancel()
-        manualLeaseRenewalTask = nil
     }
 
     private func sendHelperCommand(for preset: FanPreset, mutationSequence: Int64) async throws {
@@ -4706,7 +3530,6 @@ final class FanCtlMenuBarModel: NSObject {
         } catch FanCtlHelperClient.Error.incompatibleHelper {
             requiresReinstall = true
         } catch {
-            // Registration below also refreshes an outdated bundled helper.
             requiresReinstall = false
         }
 
@@ -4744,73 +3567,6 @@ final class FanCtlMenuBarModel: NSObject {
         setNotice(nil, source: .helper)
     }
 
-    private func renewManualLeaseIfNeeded() {
-        guard !safetyRecoveryPending,
-              controlTask == nil,
-              safetyRecoveryTask == nil,
-              manualLeaseRenewalTask == nil,
-              let selectedPreset,
-              selectedPreset != .automatic
-        else {
-            return
-        }
-
-        let expectedPreset = selectedPreset
-        let expectedControlGeneration = controlGeneration
-        let mutationSequence = FanCtlHelperClient.nextMutationSequence()
-        manualLeaseRenewalGeneration &+= 1
-        let renewalGeneration = manualLeaseRenewalGeneration
-        manualLeaseRenewalTask = Task { [weak self] in
-            guard let self else {
-                return
-            }
-            defer {
-                if renewalGeneration == manualLeaseRenewalGeneration {
-                    manualLeaseRenewalTask = nil
-                }
-            }
-            do {
-                _ = try await FanCtlHelperClient.send(
-                    "RENEW_MANUAL_LEASE",
-                    timeout: 3.0,
-                    mutationSequence: mutationSequence
-                )
-                try Task.checkCancellation()
-                guard renewalGeneration == manualLeaseRenewalGeneration,
-                      expectedControlGeneration == controlGeneration,
-                      self.selectedPreset == expectedPreset else {
-                    return
-                }
-                manualLeaseFailureCount = 0
-                setNotice(nil, source: .lease)
-            } catch is CancellationError {
-                // Automatic mode or a newer command stopped the heartbeat.
-            } catch {
-                guard renewalGeneration == manualLeaseRenewalGeneration,
-                      expectedControlGeneration == controlGeneration,
-                      self.selectedPreset == expectedPreset else {
-                    return
-                }
-                manualLeaseFailureCount += 1
-                let leaseIsInactive: Bool
-                if case FanCtlHelperClient.Error.rejected(let code, _) = error {
-                    leaseIsInactive = code == "manual_lease_inactive"
-                } else {
-                    leaseIsInactive = false
-                }
-
-                if leaseIsInactive || manualLeaseFailureCount >= 2 {
-                    self.selectedPreset = nil
-                    setNotice(error.localizedDescription, source: .lease)
-                    safetyRecoveryPending = true
-                }
-            }
-            if safetyRecoveryPending {
-                startSafetyRecoveryIfNeeded()
-            }
-        }
-    }
-
     private func startSafetyRecoveryIfNeeded() {
         guard safetyRecoveryPending, safetyRecoveryTask == nil else {
             return
@@ -4830,7 +3586,7 @@ final class FanCtlMenuBarModel: NSObject {
                 return
             }
             let succeeded = await restoreAutomatic(
-                reason: "sleep or lid close",
+                reason: "lid close",
                 showsFailure: true,
                 expectedGeneration: generation,
                 mutationSequence: mutationSequence
@@ -4848,7 +3604,15 @@ final class FanCtlMenuBarModel: NSObject {
             return
         }
 
+        helperState = .installing
         let generation = controlGeneration
+        let saved = UserDefaults.standard.string(forKey: Self.activeProfileKey).flatMap(FanPreset.init(menuIdentifier:)) ?? .automatic
+        let initialPreset: FanPreset
+        if case .custom(let id) = saved, !userPresets.contains(where: { $0.id == id }) {
+            initialPreset = .automatic
+        } else {
+            initialPreset = saved
+        }
         helperPreparationTask = Task { [weak self] in
             guard let self else {
                 return
@@ -4879,26 +3643,22 @@ final class FanCtlMenuBarModel: NSObject {
 
                 if generation == controlGeneration {
                     let mutationSequence = FanCtlHelperClient.nextMutationSequence()
-                    _ = await restoreAutomatic(
-                        reason: "app launch reconciliation",
-                        showsFailure: true,
-                        expectedGeneration: generation,
-                        mutationSequence: mutationSequence
-                    )
+                    selectedPreset = initialPreset
+                    try await sendHelperCommand(for: initialPreset, mutationSequence: mutationSequence)
+                    refreshControlState()
                 }
             } catch is CancellationError {
-                // App shutdown.
             } catch InstallError.requiresApproval {
                 helperState = .unavailable
                 requiresHelperApproval = true
                 setNotice(InstallError.requiresApproval.localizedDescription, source: .permission)
                 didRequireHelperApproval?()
-                NSLog("MenuBar FanControl fan helper requires approval")
+                NSLog("MFC fan helper requires approval")
             } catch {
                 helperState = .unavailable
                 requiresHelperApproval = false
                 setNotice(error.localizedDescription, source: .helper)
-                NSLog("MenuBar FanControl silent fan helper preparation failed: \(error.localizedDescription)")
+                NSLog("MFC silent fan helper preparation failed: \(error.localizedDescription)")
             }
             helperPreparationTask = nil
         }
@@ -4948,7 +3708,6 @@ final class FanCtlMenuBarModel: NSObject {
                 setNotice(nil, source: .helper)
                 nextHelperProbeDate = Date().addingTimeInterval(30)
             } catch is CancellationError {
-                // App shutdown.
             } catch {
                 helperProbeFailureCount += 1
                 let exponent = min(max(helperProbeFailureCount - 1, 0), 4)
@@ -4966,59 +3725,12 @@ final class FanCtlMenuBarModel: NSObject {
     }
 
     private func reconcileObservedFanState(_ snapshot: SensorSnapshot) {
-        guard controlTask == nil,
-              safetyRecoveryTask == nil,
-              helperPreparationTask == nil
-        else {
-            return
-        }
-
+        guard controlTask == nil, safetyRecoveryTask == nil, helperPreparationTask == nil else { return }
         let modes = snapshot.fans.compactMap(\.mode)
-        observedFanNeedsSafetyMonitoring =
-            (!snapshot.fans.isEmpty && modes.count != snapshot.fans.count) ||
-            modes.contains { $0 != 0 && $0 != 3 } ||
-            (snapshot.fanTestMode != nil && snapshot.fanTestMode != 0)
-        guard modes.count == snapshot.fans.count else {
-            selectedPreset = nil
-            setNotice(L10n.unknownFanModeDetected, source: .mode)
-            return
-        }
-
-        if modes.allSatisfy({ $0 == 0 || $0 == 3 }) {
-            if let fanTestMode = snapshot.fanTestMode, fanTestMode != 0 {
-                selectedPreset = nil
-                setNotice(L10n.fanTestModeActive, source: .mode)
-                return
-            }
-            selectedPreset = .automatic
-            if automaticRecoveryNoticePending {
-                automaticRecoveryNoticePending = false
-                setNotice(nil, source: .control)
-            }
+        observedFanNeedsSafetyMonitoring = modes.contains { $0 == 1 } || (snapshot.fanTestMode ?? 0) != 0
+        if modes.count == snapshot.fans.count && modes.allSatisfy({ [0, 1, 3].contains($0) }) {
             setNotice(nil, source: .mode)
-            return
-        }
-
-        guard modes.allSatisfy({ $0 == 1 }) else {
-            selectedPreset = nil
-            setNotice(L10n.unknownFanModeDetected, source: .mode)
-            return
-        }
-
-        guard let selectedPreset, selectedPreset != .automatic else {
-            self.selectedPreset = nil
-            setNotice(L10n.manualFanModeDetected, source: .mode)
-            return
-        }
-
-        switch selectedManualPresetMatchesSnapshot(selectedPreset, fans: snapshot.fans) {
-        case .some(true):
-            setNotice(nil, source: .mode)
-        case .some(false):
-            self.selectedPreset = nil
-            setNotice(L10n.presetNoLongerApplied, source: .mode)
-        case .none:
-            self.selectedPreset = nil
+        } else {
             setNotice(L10n.unknownFanModeDetected, source: .mode)
         }
     }
