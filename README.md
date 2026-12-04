@@ -2,7 +2,7 @@
 
 MFC shows fan speed and GPU temperature in the macOS menu bar. Open the menu to switch between automatic fan control, maximum speed, and your own RPM presets.
 
-<img src="thum.jpeg" alt="Fan speed and temperature in the macOS menu bar" width="720">
+<img width="513" height="221" alt="image" src="https://github.com/user-attachments/assets/de5a35aa-0f12-4a5b-89ce-338b61bac2fc" />
 
 ## Install
 
